@@ -1,0 +1,31 @@
+table Customers
+	lineageTag: 6b1f0d6e-customers
+
+	/// Customers with a transaction in the last 30 days.
+	measure 'Active Customers' =
+			CALCULATE (
+			    DISTINCTCOUNT ( Customers[CustomerID] ),
+			    Customers[LastTxnDate] >= TODAY () - 30
+			)
+		formatString: #,0
+		displayFolder: Customer base
+		lineageTag: 0c2e-active-customers
+
+	column CustomerID
+		dataType: string
+		sourceColumn: customer_id
+
+	column LastTxnDate
+		dataType: dateTime
+		sourceColumn: last_txn_date
+
+	partition Customers = m
+		mode: import
+		source =
+				let
+				    Source = GoogleBigQuery.Database([BillingProject="prj-cust"]),
+				    Project = Source{[Name="prj-cust"]}[Data],
+				    Dataset = Project{[Name="core",Kind="Schema"]}[Data],
+				    Customers = Dataset{[Name="dim_customer",Kind="Table"]}[Data]
+				in
+				    Customers

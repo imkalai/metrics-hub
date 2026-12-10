@@ -1,0 +1,11 @@
+# Physical tables behind the dbt models above (used by the extractor to resolve ref()).
+version: 2
+models:
+  - name: fct_orders
+    config: {alias: orders_daily, database: prj-sales, schema: analytics}
+  - name: fct_payment_attempts
+    config: {alias: fct_payment_attempts, database: prj-pay, schema: core}
+  - name: nim_monthly
+    config: {alias: nim_monthly, database: prj-treasury, schema: finance}
+  - name: fct_loans
+    config: {alias: fct_loans, database: prj-treasury, schema: finance}

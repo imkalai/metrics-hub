@@ -1,0 +1,58 @@
+semantic_models:
+  - name: treasury_monthly
+    model: ref('nim_monthly')
+    defaults:
+      agg_time_dimension: month
+    entities:
+      - name: month_key
+        type: primary
+        expr: month
+    dimensions:
+      - name: month
+        type: time
+        type_params:
+          time_granularity: month
+    measures:
+      - name: net_interest_income
+        agg: sum
+        expr: net_interest_income
+      - name: avg_earning_assets
+        agg: average
+        expr: avg_earning_assets
+  - name: loans
+    model: ref('fct_loans')
+    defaults:
+      agg_time_dimension: snapshot_date
+    entities:
+      - name: loan
+        type: primary
+        expr: loan_id
+    dimensions:
+      - name: snapshot_date
+        type: time
+        type_params:
+          time_granularity: month
+    measures:
+      - name: outstanding_principal_gbp
+        agg: sum
+        expr: outstanding_principal_gbp
+
+metrics:
+  - name: net_interest_margin
+    label: Net interest margin
+    description: Monthly net interest income over average earning assets.
+    type: ratio
+    type_params:
+      numerator: net_interest_income
+      denominator: avg_earning_assets
+    meta:
+      owner: Treasury
+      tier: certified
+  - name: loan_book_balance
+    label: Loan book balance
+    description: Outstanding principal across live loans at month end.
+    type: simple
+    type_params:
+      measure: outstanding_principal_gbp
+    meta:
+      owner: Treasury

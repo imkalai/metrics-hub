@@ -1,0 +1,2858 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Metrics Hub</title>
+<meta name="claude:search" content="A metrics catalogue proof of concept that treats business metrics such as Net revenue as the core record and links each to the LookML, Power BI DAX and dbt definitions that calculate it. Users browse metrics, compare definitions side by side, trace lineage to tables and dashboards, and map unowned measures. Green and black console layout with light and dark themes.">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("mh-theme")||"light"}catch(e){document.documentElement.dataset.theme="light"}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations centre for the metric estate, shown to senior management
+   IDEA a mission-control console: live counters, a flow of sources into the catalog, glowing status
+   PICTURE dashboard: animated source→domain flow; lineage: layered network with travelling pulses
+   COLOUR light #f4f5f4 or true black #0a0a0a ground, corporate green #0b8f5a, signal green #19e28a, amber & red only for review states
+   TYPE Space Grotesk display + Inter text + JetBrains Mono for ids
+   LAYOUT icon rail + glass panels in a 12-col grid; on phone the rail becomes a bottom bar */
+:root{color-scheme:light;--bg:#f4f5f4;--surf:#ffffffe0;--surf2:#fff;--panel:#fff;--line:rgba(12,16,14,.09);--line2:rgba(12,16,14,.18);--ink:#0c100e;--mute:#56605b;--dim:#858e89;--g:#00875a;--g2:#00a86b;--g3:#e3f4ec;--gr:0 135 90;--fg:12 16 14;--onG:#fff;--amber:#b7791f;--red:#c53030;--blue:#2b6cb0;--unrev:#5f6b65;--node:#fff;--nodeM:#f0f8f4;--nodeC:#f1f5fb;--grid:rgba(12,16,14,.028);--input:#fff;--kpi:#fff;--card-sh:0 1px 2px rgba(12,16,14,.04),0 10px 28px -20px rgba(12,16,14,.35);--glow:.25}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0a0a0a;--surf:rgba(10,10,10,.82);--surf2:#161616;--panel:#121212;--line:rgb(var(--fg) / .08);--line2:rgb(var(--fg) / .16);--ink:#f2f2f2;--mute:#a3a3a3;--dim:#6e6e6e;--g:#19e28a;--g2:#0b8f5a;--g3:#10261c;--gr:25 226 138;--fg:255 255 255;--onG:#04140c;--amber:#f2b84b;--red:#ff6b6b;--blue:#7cc4ff;--unrev:#a3a3a3;--node:#171717;--nodeM:#131d18;--nodeC:#141820;--grid:rgb(var(--fg) / .028);--input:rgb(var(--fg) / .03);--kpi:#121212;--card-sh:none;--glow:1}
+.theme{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;border:1px solid var(--line);background:var(--input)}
+.theme button{width:30px;height:30px;border-radius:50%;border:0;background:none;color:var(--mute);cursor:pointer;display:grid;place-items:center}
+.theme button svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2}
+.theme button.on{background:var(--ink);color:var(--bg)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(900px 420px at 75% -12%,rgb(var(--gr) / calc(.07*var(--glow))),transparent 60%),linear-gradient(var(--grid) 1px,transparent 1px) 0 0/40px 40px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/40px 40px;pointer-events:none}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+.app{position:relative;display:grid;grid-template-columns:76px 1fr;grid-template-rows:64px 1fr;height:100%}
+.rail{grid-row:1/3;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0;border-right:1px solid var(--line);background:var(--surf);backdrop-filter:blur(10px)}
+.logo{width:40px;height:40px;border-radius:12px;background:conic-gradient(from 210deg,var(--g),var(--g2),var(--g2),var(--g));box-shadow:0 0 24px rgb(var(--gr) / calc(.4*var(--glow)));margin-bottom:16px;display:grid;place-items:center}
+.logo::after{content:"";width:14px;height:14px;border-radius:4px;background:var(--bg)}
+.rail a{position:relative;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:var(--mute);text-decoration:none;transition:.2s}
+.rail a svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7}
+.rail a:hover{color:var(--ink);background:rgb(var(--fg) / .05)}
+.rail a.on{color:var(--g);background:rgb(var(--gr) / .12);box-shadow:inset 0 0 0 1px rgb(var(--gr) / .35)}
+.rail a.on::before{content:"";position:absolute;left:-14px;top:12px;bottom:12px;width:3px;border-radius:3px;background:var(--g);box-shadow:0 0 10px var(--g)}
+.rail a span{position:absolute;left:58px;white-space:nowrap;background:var(--surf2);border:1px solid var(--line2);padding:4px 10px;border-radius:8px;font-size:12px;color:var(--ink);opacity:0;pointer-events:none;transform:translateX(-4px);transition:.15s;z-index:9}
+.rail a:hover span{opacity:1;transform:none}
+.rail .sep{flex:1}
+.top{display:flex;align-items:center;gap:14px;padding:0 24px;border-bottom:1px solid var(--line);background:var(--surf);backdrop-filter:blur(10px)}
+.brand{font:600 16px "Space Grotesk";letter-spacing:-.01em;white-space:nowrap}
+.brand small{display:block;font:500 11px Inter;color:var(--g)}
+.search{flex:1;max-width:560px;display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--input);color:var(--dim);cursor:text}
+.search:hover{border-color:var(--line2)}
+.kbd{margin-left:auto;font:500 11px "JetBrains Mono";border:1px solid var(--line2);border-radius:6px;padding:2px 6px;color:var(--mute)}
+.pulse{display:flex;align-items:center;gap:8px;color:var(--mute);font-size:12px;white-space:nowrap}
+.pulse i{width:8px;height:8px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 rgb(var(--gr) / .6);animation:p 2s infinite}
+@keyframes p{70%{box-shadow:0 0 0 8px rgb(var(--gr) / 0)}100%{box-shadow:0 0 0 0 rgb(var(--gr) / 0)}}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:600 12px "Space Grotesk";background:var(--g3);color:var(--g);border:1px solid rgb(var(--gr) / .35)}
+main{overflow:auto;padding:24px 28px 90px}
+.h{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:20px}
+h1{font:600 clamp(26px,3vw,36px)/1.05 "Space Grotesk";letter-spacing:-.02em;margin:4px 0 6px}
+.crumb{color:var(--dim);font-size:12px}
+.lede{color:var(--mute);margin:0;max-width:640px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--input);color:var(--mute);font-size:12px;cursor:pointer;white-space:nowrap;font-family:inherit}
+.chip:hover{border-color:var(--line2);color:var(--ink)}
+.chip.on{background:rgb(var(--gr) / .14);border-color:var(--g);color:var(--g)}
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:16px}
+.p{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;position:relative;box-shadow:var(--card-sh)}
+.p h3{font:600 15px "Space Grotesk";margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.p h3 em{font:400 12px Inter;color:var(--dim);font-style:normal}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.kpi{padding:16px 16px 12px;border-radius:16px;border:1px solid var(--line);background:var(--kpi);box-shadow:var(--card-sh);cursor:pointer;transition:.2s;position:relative;overflow:hidden}
+.kpi:hover{transform:translateY(-2px);border-color:var(--line2);box-shadow:0 12px 30px -14px rgb(var(--gr) / .45)}
+.kpi .l{color:var(--mute);font-size:12px}
+.kpi .v{font:600 clamp(22px,2.2vw,30px)/1.1 "Space Grotesk";letter-spacing:-.02em;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+.kpi .n{font-size:11px;color:var(--dim)}
+.kpi svg{position:absolute;right:10px;top:14px;width:56px;height:22px}
+.kpi.hero{background:linear-gradient(150deg,#0fb874,#0b8f5a 55%,#065c3a);border-color:transparent;color:#fff;box-shadow:0 10px 36px -10px rgb(var(--gr) / .55)}
+.kpi.hero .l,.kpi.hero .n{color:#d6ffe9}
+.flow{height:360px;position:relative}
+.flow svg{position:absolute;inset:0;width:100%;height:100%}
+.ring{display:grid;place-items:center;position:relative;height:190px}
+.ring svg{width:190px;height:190px}
+.ring b{position:absolute;font:600 34px "Space Grotesk";text-align:center;line-height:1}
+.ring b small{display:block;font:400 12px Inter;color:var(--mute);margin-top:4px}
+.leg{display:grid;gap:8px;margin-top:12px}
+.leg div{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;font-size:13px}
+.dot{width:10px;height:10px;border-radius:3px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--input);color:var(--ink);font:500 13px Inter;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--g);color:var(--g)}
+.btn.pri{background:linear-gradient(135deg,var(--g),var(--g2));color:var(--onG);border:0;font-weight:600;box-shadow:0 6px 20px -8px rgb(var(--gr) / .6)}
+.btn.pri:hover{filter:brightness(1.08);color:var(--onG)}
+.bars{display:grid;gap:14px}
+.bar .t{display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px}
+.bar .t span:last-child{color:var(--mute);font:12px "JetBrains Mono"}
+.track{height:6px;border-radius:6px;background:rgb(var(--fg) / .06);overflow:hidden}
+.track i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--g2),var(--g));box-shadow:0 0 12px rgb(var(--gr) / calc(.5*var(--glow)));width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.alerts{display:grid;gap:10px}
+.al{display:grid;grid-template-columns:36px 1fr auto;gap:12px;align-items:center;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--input);cursor:pointer;transition:.15s}
+.al:hover{border-color:var(--line2);background:rgb(var(--fg) / .03)}
+.al .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font:600 14px "Space Grotesk"}
+.al b{display:block;font-weight:500}
+.al small{color:var(--dim)}
+.tbl{width:100%;border-collapse:separate;border-spacing:0}
+.tbl th{text-align:left;font:500 12px Inter;color:var(--dim);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+.tbl td{padding:12px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tbl tbody tr{cursor:pointer;transition:.12s}
+.tbl tbody tr:hover td{background:rgb(var(--fg) / .03)}
+.tbl tr.sel td{background:rgb(var(--gr) / .1)}
+.tbl .nm{font-weight:500}
+.tbl .sub{color:var(--dim);font:12px "JetBrains Mono"}
+.scroll{overflow-x:auto}
+.st{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;white-space:nowrap;border:1px solid}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st-Unreviewed{color:var(--unrev);border-color:var(--line2)}
+.st-Verified{color:var(--g);border-color:rgb(var(--gr) / .4);background:rgb(var(--gr) / .08)}
+.st-Needs.fix,.st-Needs{color:var(--amber);border-color:rgba(242,184,75,.4);background:rgba(242,184,75,.08)}
+.st-Re-review{color:var(--blue);border-color:rgba(124,196,255,.4);background:rgba(124,196,255,.08)}
+.st-Not{color:var(--red);border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08)}
+.ov{display:flex;align-items:center;gap:10px}
+.ov .track{width:80px}
+.ov b{font:500 13px "JetBrains Mono";color:var(--g)}
+.src{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.src i{width:8px;height:8px;border-radius:2px}
+input.f,select.f,textarea.f{height:40px;border-radius:12px;border:1px solid var(--line);background:var(--input);color:var(--ink);padding:0 14px;font:14px Inter;outline:none;width:100%}
+textarea.f{height:80px;padding:10px 14px;resize:vertical}
+input.f:focus,textarea.f:focus,select.f:focus{border-color:var(--g);box-shadow:0 0 0 3px rgb(var(--gr) / .15)}
+.code{border-radius:14px;padding:16px 18px;background:#0d0f0e;color:#e9ecea;border:1px solid var(--line);font:13px/1.7 "JetBrains Mono";overflow-x:auto;white-space:pre}
+.code .c{color:#6c7470}.code .k{color:#19e28a}.code .s{color:#f2d27a}.code .fn{color:#7cc4ff}
+.kv{display:grid;gap:14px}
+.kv div small{display:block;color:var(--dim);font-size:11px;margin-bottom:2px}
+.kv div b{font-weight:500;overflow-wrap:anywhere}
+.graph{position:relative;height:520px;border-radius:14px;overflow:hidden;background:radial-gradient(circle at 50% 50%,rgb(var(--fg) / .025),transparent 70%)}
+.graph svg{position:absolute;inset:0;width:100%;height:100%}
+.node{cursor:pointer}
+.node rect{fill:var(--node);stroke:var(--line2);stroke-width:1.2;transition:.2s}
+.node:hover rect{stroke:var(--g)}
+.node.sym rect{stroke-dasharray:5 4}
+.node.met rect{fill:var(--nodeM)}
+.node.con rect{fill:var(--nodeC);stroke:var(--blue);stroke-opacity:.5}
+.node.sel rect{stroke:var(--g);stroke-width:2;filter:drop-shadow(0 0 10px rgb(var(--gr) / calc(.6*var(--glow))))}
+.node text{fill:var(--ink);font:500 13px "JetBrains Mono"}
+.node text.s{fill:var(--dim);font:11px Inter}
+.edge{fill:none;stroke:var(--g);stroke-opacity:.45;stroke-width:1.6}
+.edge.sym{stroke-dasharray:5 5}
+.edge.ovl{stroke:var(--amber);stroke-dasharray:2 5;opacity:.7}
+.pk{fill:var(--g)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;background:var(--input)}
+.seg button{height:32px;padding:0 12px;border-radius:9px;border:0;background:none;color:var(--mute);font:500 12px Inter;cursor:pointer}
+.seg button.on{background:rgb(var(--gr) / .16);color:var(--g)}
+.seg.big button{height:44px;padding:0 18px;font-size:14px}
+.seg.big button.on.v{background:rgb(var(--gr) / .18);color:var(--g)}
+.seg.big button.on.f{background:rgba(242,184,75,.16);color:var(--amber)}
+.seg.big button.on.n{background:rgba(255,107,107,.14);color:var(--red)}
+.qi{padding:12px 14px;border-radius:12px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
+.qi:hover{background:rgb(var(--fg) / .03)}
+.qi.on{background:rgb(var(--gr) / .1);border-color:var(--line2)}
+.qi b{display:block;font-weight:500}
+.qi small{color:var(--dim);font:12px "JetBrains Mono"}
+.qi.done{opacity:.5}
+.qi.done b::after{content:" ✓";color:var(--g)}
+.cmp{display:grid;grid-template-columns:1fr 70px 1fr;gap:12px;align-items:stretch}
+.cmp .mid{display:grid;place-items:center;font:600 22px "Space Grotesk";color:var(--g);text-shadow:0 0 20px rgb(var(--gr) / calc(.8*var(--glow)))}
+.simb{display:grid;grid-template-columns:120px 1fr 50px;gap:12px;align-items:center;font-size:13px;margin:8px 0}
+.simb b{font:500 12px "JetBrains Mono";color:var(--g);text-align:right}
+.timeline{border-left:1px solid var(--line2);margin-left:6px;padding-left:18px;display:grid;gap:14px}
+.timeline div{position:relative}
+.timeline div::before{content:"";position:absolute;left:-23px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--g);box-shadow:0 0 8px var(--g)}
+.timeline small{color:var(--dim)}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,120px);background:var(--surf2);border:1px solid var(--g);color:var(--ink);padding:12px 18px;border-radius:12px;transition:.35s;z-index:50;box-shadow:0 10px 40px -14px rgb(var(--gr) / .5)}
+.toast.on{transform:translate(-50%,0)}
+.pal{position:fixed;inset:0;background:rgb(var(--fg) / .35);backdrop-filter:blur(6px);display:grid;place-items:start center;padding-top:12vh;z-index:40}
+.pal>div{width:min(620px,92vw);background:var(--surf2);border:1px solid var(--line2);border-radius:18px;box-shadow:0 30px 80px -20px rgba(0,0,0,.45);overflow:hidden}
+.pal input{width:100%;height:56px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:16px Inter;padding:0 20px;outline:none}
+.pal .r{padding:10px 20px;display:grid;grid-template-columns:70px 1fr;gap:12px;cursor:pointer}
+.pal .r:hover,.pal .r.on{background:rgb(var(--gr) / .08)}
+.pal .r small{color:var(--g);font-size:11px}
+.pal .r span small{display:block;color:var(--dim);font:12px "JetBrains Mono"}
+.pal .hint{padding:12px 20px;color:var(--dim);font-size:12px}
+.sw{position:fixed;right:16px;bottom:16px;z-index:30;display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--surf);border:1px solid var(--line2);backdrop-filter:blur(10px)}
+.sw a{padding:6px 12px;border-radius:999px;color:var(--mute);text-decoration:none;font:500 12px Inter}
+.sw a.on{background:var(--g);color:var(--onG)}
+.c12{grid-column:span 12}.c8{grid-column:span 8}.c4{grid-column:span 4}.c7{grid-column:span 7}.c5{grid-column:span 5}.c6{grid-column:span 6}.c9{grid-column:span 9}.c3{grid-column:span 3}
+.view{animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+@media (max-width:1200px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:980px){.c8,.c4,.c7,.c5,.c6,.c9,.c3{grid-column:span 12}.cmp{grid-template-columns:1fr}.cmp .mid{padding:4px}}
+@media (max-width:700px){.app{grid-template-columns:1fr;grid-template-rows:56px 1fr 64px}.rail{grid-row:3;flex-direction:row;justify-content:space-around;padding:0 6px;border-right:0;border-top:1px solid var(--line)}.logo,.rail .sep{display:none}.rail a{width:42px;height:42px}.rail a span{display:none}.rail a.on::before{display:none}.top{padding:0 16px}.brand small,.pulse span,.search>span:not(.kbd),.search .kbd{display:none}.search{flex:0 0 40px;padding:0;justify-content:center;margin-left:auto}main{padding:18px 16px 80px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.graph{height:420px}.sw{bottom:74px}.tbl .hide{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ---- real-metrics additions ---- */
+.tool{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border-radius:7px;font:500 12px Inter;white-space:nowrap;border:1px solid var(--line2);color:var(--ink);background:var(--input)}
+.tool i{width:8px;height:8px;border-radius:2px}
+.tools{display:flex;flex-wrap:wrap;gap:6px}
+.st-Aligned,.st-Certified,.st-Mapped{color:var(--g);border-color:rgb(var(--gr) / .4);background:rgb(var(--gr) / .08)}
+.st-Divergent,.st-Under{color:var(--amber);border-color:rgba(242,184,75,.45);background:rgba(242,184,75,.08)}
+.st-Single,.st-Draft,.st-Helper{color:var(--unrev);border-color:var(--line2)}
+.st-Unmapped{color:var(--red);border-color:rgba(255,107,107,.4);background:rgba(255,107,107,.08)}
+.st-New{color:var(--blue);border-color:rgba(124,196,255,.4);background:rgba(124,196,255,.08)}
+.big3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.vcard{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--input);position:relative;cursor:pointer;transition:.15s}
+.vcard:hover{border-color:var(--line2);transform:translateY(-1px)}
+.vcard .val{font:600 clamp(24px,2.6vw,34px)/1.1 "Space Grotesk";letter-spacing:-.02em;margin:10px 0 6px;font-variant-numeric:tabular-nums}
+.vcard small{display:block;color:var(--mute);font-size:12px;line-height:1.45}
+.vcard .gold{position:absolute;top:12px;right:12px;font:600 11px Inter;color:var(--g)}
+.gap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:14px;padding:12px 14px;border-radius:12px;background:rgba(242,184,75,.1);border:1px solid rgba(242,184,75,.35)}
+.gap b{font:600 18px "Space Grotesk";color:var(--amber)}
+.gap span{color:var(--mute);font-size:13px;flex:1 1 240px}
+.mx{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.mx th,.mx td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.mx th{font:500 12px Inter;color:var(--dim)}
+.mx td:first-child{color:var(--mute);white-space:nowrap}
+.mx td.diff{background:rgba(242,184,75,.1);color:var(--amber);font-weight:500}
+.mx td.diff::after{content:" ≠";opacity:.8}
+.mx .gold{color:var(--g);font:600 11px Inter;display:block}
+.defs{display:grid;gap:14px}
+.defc{border:1px solid var(--line);border-radius:14px;padding:14px;background:rgb(var(--fg) / .015)}
+.defc .hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-bottom:10px}
+.defc .hd b{font:600 15px "Space Grotesk"}
+.defc .path{color:var(--dim);font-size:12px;margin:-4px 0 10px;overflow-wrap:anywhere}
+.cmpN .code{white-space:pre-wrap;font-size:12px;overflow-wrap:anywhere}
+.tabs{display:inline-flex;gap:2px;margin-bottom:8px}
+.tabs button{height:28px;padding:0 10px;border-radius:8px;border:0;background:none;color:var(--mute);font:500 12px Inter;cursor:pointer}
+.tabs button.on{background:rgb(var(--fg) / .07);color:var(--ink)}
+.code .ky{color:#7ef0b8}.code .ref{color:#f2a3d8}.code .fd{color:#7cc4ff}
+.cmpN{display:grid;gap:12px}
+.vbar{display:grid;grid-template-columns:minmax(150px,230px) 1fr 90px;gap:12px;align-items:center;margin:10px 0;font-size:13px}
+.vbar .track{height:10px}
+.vbar b{font:600 14px "Space Grotesk";text-align:right;font-variant-numeric:tabular-nums}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.step{border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--input)}
+.step .n{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font:600 13px "Space Grotesk";background:rgb(var(--gr) / .14);color:var(--g);margin-bottom:10px}
+.step b{display:block;font:600 14px "Space Grotesk";margin-bottom:4px}
+.step small{color:var(--mute);font-size:12px;line-height:1.45;display:block}
+.repo{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--input)}
+.repo .t{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.repo .t b{font:600 15px "Space Grotesk"}
+.repo .kv{grid-template-columns:1fr 1fr;gap:10px}
+.vs{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.vs>div{border-radius:14px;padding:16px;border:1px solid var(--line)}
+.vs>div:first-child{border-color:rgb(var(--gr) / .45);background:rgb(var(--gr) / .06)}
+.vs h4{font:600 14px "Space Grotesk";margin:0 0 8px}
+.vs ul{margin:0;padding-left:18px;color:var(--mute);font-size:13px;display:grid;gap:4px}
+.node.def rect{fill:var(--nodeM)}
+.node.bm rect{fill:var(--g3);stroke:var(--g);stroke-width:1.6}
+.node.bm text{fill:var(--ink)}
+.edge.impl{stroke-dasharray:6 4;stroke-opacity:.8}
+.why{padding:12px 14px;border-radius:12px;background:rgb(var(--fg) / .03);border:1px solid var(--line);color:var(--mute);font-size:13px;margin-top:12px}
+.why b{color:var(--ink);font-weight:500}
+.demo{display:inline-flex;align-items:center;gap:6px;font:500 11px Inter;color:var(--dim);border:1px dashed var(--line2);border-radius:999px;padding:2px 8px}
+@media (max-width:1200px){.steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:980px){.big3,.vs{grid-template-columns:1fr}.steps{grid-template-columns:1fr 1fr}.vbar{grid-template-columns:110px 1fr 70px}}
+.vbar>span{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+</style></head>
+<body>
+<div class="app">
+  <nav class="rail" id="rail">
+    <div class="logo" title="Metrics Hub"></div>
+    <a href="#dashboard" data-v="dashboard"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg><span>Command centre</span></a>
+    <a href="#metrics" data-v="metrics"><svg viewBox="0 0 24 24"><path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/></svg><span>Business metrics</span></a>
+    <a href="#defs" data-v="defs"><svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16"/></svg><span>Definitions in code</span></a>
+    <a href="#conflicts" data-v="conflicts"><svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg><span>Conflicts</span></a>
+    <a href="#lineage" data-v="lineage"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 6c5 0 4 6 9 6M7.5 18c5 0 4-6 9-6"/></svg><span>Lineage</span></a>
+    <a href="#review" data-v="review"><svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg><span>Mapping queue</span></a>
+    <a href="#sources" data-v="sources"><svg viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3-11.5 6.5"/></svg><span>Sources (Git)</span></a>
+    <a href="#metric/net_revenue" data-v="metric"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Metric detail</span></a>
+    <div class="sep"></div>
+  </nav>
+  <header class="top">
+    <div class="brand">Metrics Hub<small>Proof of concept</small></div>
+    <div class="search" id="openPal"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search metrics, measures, tables or dashboards</span><span class="kbd">Ctrl K</span></div>
+    <div class="pulse"><i></i><span>Repos synced</span></div>
+    <div class="theme" id="theme"><button data-t="light" title="Light theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button data-t="dark" title="Dark theme"><svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button></div><div class="av">RV</div>
+  </header>
+  <main id="main"></main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+/* Generated by build_hub_data.py from extractor output + glossary. Do not edit by hand. */
+window.MH = {
+ "built": "09 Dec 2026, 14:59",
+ "extracted": "2026-12-09T14:58:35",
+ "period": "Nov 2026",
+ "scale": {
+  "business_metrics": 214,
+  "definitions": 1720,
+  "looker": 1060,
+  "powerbi": 612,
+  "dbt": 48,
+  "mapped": 1138,
+  "helpers": 344,
+  "unmapped": 238,
+  "divergent": 37,
+  "aligned": 96,
+  "single": 81,
+  "certified": 52,
+  "tables": 5948,
+  "fields": 412572,
+  "dashboards": 1312
+ },
+ "repos": [
+  {
+   "tool": "Looker",
+   "repo": "looker-analytics",
+   "definitions": 14,
+   "files": 4
+  },
+  {
+   "tool": "Power BI",
+   "repo": "powerbi-finance",
+   "definitions": 7,
+   "files": 4
+  },
+  {
+   "tool": "dbt",
+   "repo": "dbt-warehouse",
+   "definitions": 4,
+   "files": 3
+  }
+ ],
+ "metrics": [
+  {
+   "id": "net_revenue",
+   "name": "Net revenue",
+   "domain": "Sales",
+   "owner": "Finance reporting",
+   "steward": "Head of FP&A",
+   "tier": "Certified",
+   "golden": "dbt.net_revenue",
+   "definition": "Revenue recognised from customer orders in the period, after discounts, excluding VAT, cancelled orders and refunds.",
+   "unit": "GBP",
+   "facets": [
+    "Aggregation",
+    "Value column",
+    "Excludes",
+    "VAT",
+    "Source table"
+   ],
+   "differences": [
+    "Looker drops cancelled orders but keeps refunds; Power BI drops refunds but keeps cancelled orders.",
+    "Only dbt removes VAT, which is why it is about 20% lower.",
+    "All three read the same table, so the gap is logic, not data."
+   ],
+   "history": [
+    {
+     "who": "Finance reporting",
+     "when": "28 Nov",
+     "what": "dbt net_revenue certified as the golden definition"
+    },
+    {
+     "who": "Catalog build",
+     "when": "02 Dec 09:14",
+     "what": "3 definitions found; values differ by up to £1.01m"
+    }
+   ],
+   "defs": [
+    "looker.orders.total_net_revenue",
+    "powerbi.Finance.Sales.Net_Revenue",
+    "dbt.net_revenue"
+   ],
+   "tools": [
+    "Looker",
+    "Power BI",
+    "dbt"
+   ],
+   "consistency": "Divergent",
+   "spread": 20.2,
+   "dashboards": [
+    "Board MI",
+    "Exec KPI pack",
+    "Finance Monthly Pack",
+    "Finance close workbook",
+    "Sales Daily"
+   ],
+   "views": 2639
+  },
+  {
+   "id": "order_count",
+   "name": "Orders",
+   "domain": "Sales",
+   "owner": "Sales Analytics",
+   "steward": "Sales Ops lead",
+   "tier": "Certified",
+   "golden": "looker.orders.order_count",
+   "definition": "Number of distinct customer orders placed in the period, any status.",
+   "unit": "count",
+   "facets": [
+    "Aggregation",
+    "Value column",
+    "Excludes",
+    "Source table"
+   ],
+   "differences": [],
+   "history": [],
+   "defs": [
+    "looker.orders.order_count",
+    "powerbi.Finance.Sales.Order_Count"
+   ],
+   "tools": [
+    "Looker",
+    "Power BI"
+   ],
+   "consistency": "Aligned",
+   "spread": 0.0,
+   "dashboards": [
+    "Board MI",
+    "Sales Daily"
+   ],
+   "views": 1936
+  },
+  {
+   "id": "aov",
+   "name": "Average order value",
+   "domain": "Sales",
+   "owner": "Sales Analytics",
+   "steward": "Sales Ops lead",
+   "tier": "Draft",
+   "golden": null,
+   "definition": "Net revenue divided by orders.",
+   "unit": "GBP",
+   "facets": [
+    "Aggregation",
+    "Numerator",
+    "Denominator",
+    "Source table"
+   ],
+   "differences": [
+    "Both divide revenue by orders, but each uses its own tool's Net revenue, so the revenue conflict flows into this metric."
+   ],
+   "history": [],
+   "defs": [
+    "looker.orders.average_order_value",
+    "powerbi.Finance.Sales.Avg_Order_Value"
+   ],
+   "tools": [
+    "Looker",
+    "Power BI"
+   ],
+   "consistency": "Divergent",
+   "spread": 1.8,
+   "dashboards": [
+    "Finance Monthly Pack",
+    "Sales Daily"
+   ],
+   "views": 2073
+  },
+  {
+   "id": "active_customers",
+   "name": "Active customers",
+   "domain": "Customer",
+   "owner": "Customer insight",
+   "steward": "CRM director",
+   "tier": "Under review",
+   "golden": null,
+   "definition": "Customers with at least one transaction in the activity window.",
+   "unit": "count",
+   "facets": [
+    "Aggregation",
+    "Value column",
+    "Window",
+    "Source table"
+   ],
+   "differences": [
+    "Looker uses a 90-day window; Power BI uses 30 days.",
+    "The business glossary does not say which window is right."
+   ],
+   "history": [
+    {
+     "who": "Customer insight",
+     "when": "25 Nov",
+     "what": "Raised: board pack and CRM dashboard disagree"
+    }
+   ],
+   "defs": [
+    "looker.customers.active_customers_90d",
+    "powerbi.Finance.Customers.Active_Customers"
+   ],
+   "tools": [
+    "Looker",
+    "Power BI"
+   ],
+   "consistency": "Divergent",
+   "spread": 33.5,
+   "dashboards": [
+    "Board MI",
+    "Customer 360"
+   ],
+   "views": 751
+  },
+  {
+   "id": "churn_rate",
+   "name": "Customer churn rate",
+   "domain": "Customer",
+   "owner": "Customer insight",
+   "steward": "CRM director",
+   "tier": "Draft",
+   "golden": "looker.customers.churn_rate_90d",
+   "definition": "Share of customers open at the start of the quarter with no transaction in 90 days.",
+   "unit": "%",
+   "facets": [
+    "Aggregation",
+    "Numerator",
+    "Denominator",
+    "Window",
+    "Source table"
+   ],
+   "differences": [],
+   "history": [],
+   "defs": [
+    "looker.customers.churn_rate_90d"
+   ],
+   "tools": [
+    "Looker"
+   ],
+   "consistency": "Single source",
+   "spread": 0,
+   "dashboards": [
+    "Customer 360"
+   ],
+   "views": 655
+  },
+  {
+   "id": "payment_failure_rate",
+   "name": "Payment failure rate",
+   "domain": "Payments",
+   "owner": "Payments",
+   "steward": "Payments ops manager",
+   "tier": "Under review",
+   "golden": null,
+   "definition": "Share of payment attempts that fail.",
+   "unit": "%",
+   "facets": [
+    "Aggregation",
+    "Numerator",
+    "Denominator",
+    "Retries",
+    "Source table"
+   ],
+   "differences": [
+    "Looker counts retries as attempts; Power BI only counts first attempts.",
+    "Retries fail more often, so Looker's rate is higher."
+   ],
+   "history": [],
+   "defs": [
+    "looker.payments.payment_failure_rate",
+    "powerbi.Finance.Payments.Payment_Failure_Rate"
+   ],
+   "tools": [
+    "Looker",
+    "Power BI"
+   ],
+   "consistency": "Divergent",
+   "spread": 32.8,
+   "dashboards": [
+    "Board MI",
+    "Payments Ops"
+   ],
+   "views": 1076
+  },
+  {
+   "id": "tpv",
+   "name": "Total payment value",
+   "domain": "Payments",
+   "owner": "Payments",
+   "steward": "Payments ops manager",
+   "tier": "Certified",
+   "golden": "dbt.total_payment_value",
+   "definition": "Total value of payments that settled in the period.",
+   "unit": "GBP",
+   "facets": [
+    "Aggregation",
+    "Value column",
+    "Excludes",
+    "Source table"
+   ],
+   "differences": [],
+   "history": [],
+   "defs": [
+    "powerbi.Finance.Payments.Total_Payment_Value",
+    "dbt.total_payment_value"
+   ],
+   "tools": [
+    "Power BI",
+    "dbt"
+   ],
+   "consistency": "Aligned",
+   "spread": 0.0,
+   "dashboards": [
+    "Board MI",
+    "Finance close workbook"
+   ],
+   "views": 154
+  },
+  {
+   "id": "nim",
+   "name": "Net interest margin",
+   "domain": "Treasury",
+   "owner": "Treasury",
+   "steward": "Group treasurer",
+   "tier": "Certified",
+   "golden": "dbt.net_interest_margin",
+   "definition": "Monthly net interest income over average earning assets.",
+   "unit": "%",
+   "facets": [
+    "Aggregation",
+    "Numerator",
+    "Denominator",
+    "Source table"
+   ],
+   "differences": [],
+   "history": [],
+   "defs": [
+    "powerbi.Finance.Treasury.Net_Interest_Margin",
+    "dbt.net_interest_margin"
+   ],
+   "tools": [
+    "Power BI",
+    "dbt"
+   ],
+   "consistency": "Aligned",
+   "spread": 0.0,
+   "dashboards": [
+    "Finance close workbook",
+    "Treasury ALCO pack"
+   ],
+   "views": 99
+  },
+  {
+   "id": "loan_book",
+   "name": "Loan book balance",
+   "domain": "Treasury",
+   "owner": "Treasury",
+   "steward": "Group treasurer",
+   "tier": "Certified",
+   "golden": "dbt.loan_book_balance",
+   "definition": "Outstanding principal across live loans at month end.",
+   "unit": "GBP",
+   "facets": [
+    "Aggregation",
+    "Value column",
+    "Excludes",
+    "Source table"
+   ],
+   "differences": [],
+   "history": [],
+   "defs": [
+    "looker.loans.loan_book_balance",
+    "dbt.loan_book_balance"
+   ],
+   "tools": [
+    "Looker",
+    "dbt"
+   ],
+   "consistency": "Aligned",
+   "spread": 0.0,
+   "dashboards": [
+    "Finance close workbook",
+    "Lending Overview"
+   ],
+   "views": 268
+  },
+  {
+   "id": "gross_margin",
+   "name": "Gross margin %",
+   "domain": "Sales",
+   "owner": "Finance reporting",
+   "steward": "Head of FP&A",
+   "tier": "Certified",
+   "golden": "looker.orders.gross_margin_pct",
+   "definition": "One minus cost of goods over net revenue, excluding cancelled orders.",
+   "unit": "%",
+   "facets": [
+    "Aggregation",
+    "Numerator",
+    "Denominator",
+    "Source table"
+   ],
+   "differences": [],
+   "history": [],
+   "defs": [
+    "looker.orders.gross_margin_pct"
+   ],
+   "tools": [
+    "Looker"
+   ],
+   "consistency": "Single source",
+   "spread": 0,
+   "dashboards": [
+    "Exec KPI pack"
+   ],
+   "views": 412
+  }
+ ],
+ "defs": [
+  {
+   "id": "looker.customers.active_customers_90d",
+   "tool": "Looker",
+   "name": "active_customers_90d",
+   "label": "Active Customers",
+   "description": "Customers with at least one transaction in the last 90 days.",
+   "type": "count_distinct",
+   "expression": "${customer_id}",
+   "resolved_sql": "COUNT(DISTINCT CASE WHEN customers.last_txn_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) THEN customers.customer_id END)",
+   "filters": [
+    "last_txn_date: 90 days"
+   ],
+   "format": "",
+   "container": "customers",
+   "exposed_in": [
+    "sales.customers",
+    "sales.orders"
+   ],
+   "source_table": "prj-cust.core.dim_customer",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [
+    "kpi"
+   ],
+   "folder": "Customer base",
+   "file": "views/customers.view.lkml",
+   "line": 27,
+   "code": "measure: active_customers_90d {\n  label: \"Active Customers\"\n  description: \"Customers with at least one transaction in the last 90 days.\"\n  type: count_distinct\n  sql: ${customer_id} ;;\n  filters: [last_txn_date: \"90 days\"]\n  group_label: \"Customer base\"\n  tags: [\"kpi\"]\n}",
+   "commit": {},
+   "metric": "active_customers",
+   "value": "182,400",
+   "num": 182400,
+   "facets": {
+    "Aggregation": "COUNT DISTINCT",
+    "Value column": "customer_id",
+    "Window": "90 days",
+    "Source table": "dim_customer"
+   },
+   "used": [
+    [
+     "Customer 360",
+     "Looker dashboard",
+     655
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.customers.opening_customers",
+   "tool": "Looker",
+   "name": "opening_customers",
+   "label": "Opening Customers",
+   "description": "",
+   "type": "count_distinct",
+   "expression": "${customer_id}",
+   "resolved_sql": "COUNT(DISTINCT CASE WHEN customers.opened_at < DATE_TRUNC(CURRENT_DATE(), QUARTER) THEN customers.customer_id END)",
+   "filters": [
+    "is_open_at_period_start: yes"
+   ],
+   "format": "",
+   "container": "customers",
+   "exposed_in": [
+    "sales.customers",
+    "sales.orders"
+   ],
+   "source_table": "prj-cust.core.dim_customer",
+   "depends_on": [],
+   "hidden": true,
+   "tags": [],
+   "folder": "",
+   "file": "views/customers.view.lkml",
+   "line": 37,
+   "code": "measure: opening_customers {\n  type: count_distinct\n  hidden: yes\n  sql: ${customer_id} ;;\n  filters: [is_open_at_period_start: \"yes\"]\n}",
+   "commit": {},
+   "metric": null,
+   "value": null,
+   "num": null,
+   "facets": {},
+   "used": [],
+   "status": "Helper",
+   "suggest": null,
+   "conf": null,
+   "why": "Hidden denominator of Customer churn rate."
+  },
+  {
+   "id": "looker.customers.churn_rate_90d",
+   "tool": "Looker",
+   "name": "churn_rate_90d",
+   "label": "Churn Rate (90 days)",
+   "description": "Share of customers open at the start of the quarter with no transaction in 90 days.",
+   "type": "number",
+   "expression": "1 - ${active_customers_90d} / NULLIF(${opening_customers}, 0)",
+   "resolved_sql": "1 - (COUNT(DISTINCT CASE WHEN customers.last_txn_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) THEN customers.customer_id END)) / NULLIF((COUNT(DISTINCT CASE WHEN customers.opened_at < DATE_TRUNC(CURRENT_DATE(), QUARTER) THEN customers.customer_id END)), 0)",
+   "filters": [],
+   "format": "percent_1",
+   "container": "customers",
+   "exposed_in": [
+    "sales.customers",
+    "sales.orders"
+   ],
+   "source_table": "prj-cust.core.dim_customer",
+   "depends_on": [
+    "active_customers_90d",
+    "opening_customers"
+   ],
+   "hidden": false,
+   "tags": [
+    "kpi"
+   ],
+   "folder": "Customer base",
+   "file": "views/customers.view.lkml",
+   "line": 44,
+   "code": "measure: churn_rate_90d {\n  label: \"Churn Rate (90 days)\"\n  description: \"Share of customers open at the start of the quarter with no transaction in 90 days.\"\n  type: number\n  sql: 1 - ${active_customers_90d} / NULLIF(${opening_customers}, 0) ;;\n  value_format_name: percent_1\n  group_label: \"Customer base\"\n  tags: [\"kpi\"]\n}",
+   "commit": {},
+   "metric": "churn_rate",
+   "value": "6.9%",
+   "num": 6.9,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Active customers (90 days)",
+    "Denominator": "Customers open at quarter start",
+    "Window": "90 days",
+    "Source table": "dim_customer"
+   },
+   "used": [
+    [
+     "Customer 360",
+     "Looker dashboard",
+     655
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.loans.loan_book_balance",
+   "tool": "Looker",
+   "name": "loan_book_balance",
+   "label": "Loan Book Balance",
+   "description": "Outstanding principal across all live loans, month-end snapshot.",
+   "type": "sum",
+   "expression": "${outstanding_principal_gbp}",
+   "resolved_sql": "SUM(loans.outstanding_principal_gbp)",
+   "filters": [],
+   "format": "gbp_0",
+   "container": "loans",
+   "exposed_in": [
+    "finance.loans"
+   ],
+   "source_table": "prj-treasury.finance.fct_loans",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [
+    "kpi",
+    "finance"
+   ],
+   "folder": "",
+   "file": "views/loans.view.lkml",
+   "line": 16,
+   "code": "measure: loan_book_balance {\n  label: \"Loan Book Balance\"\n  description: \"Outstanding principal across all live loans, month-end snapshot.\"\n  type: sum\n  sql: ${outstanding_principal_gbp} ;;\n  value_format_name: gbp_0\n  tags: [\"kpi\", \"finance\"]\n}",
+   "commit": {},
+   "metric": "loan_book",
+   "value": "£1.84bn",
+   "num": 1840,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "outstanding_principal_gbp",
+    "Excludes": "None",
+    "Source table": "fct_loans"
+   },
+   "used": [
+    [
+     "Lending Overview",
+     "Looker dashboard",
+     210
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.orders.count",
+   "tool": "Looker",
+   "name": "count",
+   "label": "Count",
+   "description": "",
+   "type": "count",
+   "expression": "",
+   "resolved_sql": "COUNT(*)",
+   "filters": [],
+   "format": "",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "file": "views/orders.view.lkml",
+   "line": 38,
+   "code": "measure: count {\n  type: count\n  drill_fields: [order_id, status]\n}",
+   "commit": {},
+   "metric": null,
+   "value": null,
+   "num": null,
+   "facets": {},
+   "used": [],
+   "status": "Helper",
+   "suggest": null,
+   "conf": null,
+   "why": "Default Looker row count with no label or description. Used for drill-downs."
+  },
+  {
+   "id": "looker.orders.order_count",
+   "tool": "Looker",
+   "name": "order_count",
+   "label": "Orders",
+   "description": "Distinct orders placed, all statuses.",
+   "type": "count_distinct",
+   "expression": "${order_id}",
+   "resolved_sql": "COUNT(DISTINCT orders.order_id)",
+   "filters": [],
+   "format": "",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [
+    "kpi"
+   ],
+   "folder": "Volume",
+   "file": "views/orders.view.lkml",
+   "line": 43,
+   "code": "measure: order_count {\n  label: \"Orders\"\n  description: \"Distinct orders placed, all statuses.\"\n  type: count_distinct\n  sql: ${order_id} ;;\n  group_label: \"Volume\"\n  tags: [\"kpi\"]\n}",
+   "commit": {},
+   "metric": "order_count",
+   "value": "48,210",
+   "num": 48210,
+   "facets": {
+    "Aggregation": "COUNT DISTINCT",
+    "Value column": "order_id",
+    "Excludes": "None",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Sales Daily",
+     "Looker dashboard",
+     1840
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.orders.total_net_revenue",
+   "tool": "Looker",
+   "name": "total_net_revenue",
+   "label": "Net Revenue",
+   "description": "Order value after discounts, excluding cancelled orders. Includes VAT.",
+   "type": "sum",
+   "expression": "${net_amount_gbp}",
+   "resolved_sql": "SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.net_amount_gbp END)",
+   "filters": [
+    "status: -cancelled"
+   ],
+   "format": "gbp_0",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [
+    "kpi",
+    "finance"
+   ],
+   "folder": "Revenue",
+   "file": "views/orders.view.lkml",
+   "line": 52,
+   "code": "measure: total_net_revenue {\n  label: \"Net Revenue\"\n  description: \"Order value after discounts, excluding cancelled orders. Includes VAT.\"\n  type: sum\n  sql: ${net_amount_gbp} ;;\n  filters: [status: \"-cancelled\"]\n  value_format_name: gbp_0\n  group_label: \"Revenue\"\n  tags: [\"kpi\", \"finance\"]\n}",
+   "commit": {},
+   "metric": "net_revenue",
+   "value": "£4.91m",
+   "num": 4.91,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "net_amount_gbp",
+    "Excludes": "Cancelled",
+    "VAT": "Included",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Sales Daily",
+     "Looker dashboard",
+     1840
+    ],
+    [
+     "Exec KPI pack",
+     "Looker dashboard",
+     412
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.orders.average_order_value",
+   "tool": "Looker",
+   "name": "average_order_value",
+   "label": "Average Order Value",
+   "description": "Net revenue divided by orders.",
+   "type": "number",
+   "expression": "${total_net_revenue} / NULLIF(${order_count}, 0)",
+   "resolved_sql": "(SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.net_amount_gbp END)) / NULLIF((COUNT(DISTINCT orders.order_id)), 0)",
+   "filters": [],
+   "format": "gbp",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [
+    "order_count",
+    "total_net_revenue"
+   ],
+   "hidden": false,
+   "tags": [
+    "kpi"
+   ],
+   "folder": "Revenue",
+   "file": "views/orders.view.lkml",
+   "line": 63,
+   "code": "measure: average_order_value {\n  label: \"Average Order Value\"\n  description: \"Net revenue divided by orders.\"\n  type: number\n  sql: ${total_net_revenue} / NULLIF(${order_count}, 0) ;;\n  value_format_name: gbp\n  group_label: \"Revenue\"\n  tags: [\"kpi\"]\n}",
+   "commit": {},
+   "metric": "aov",
+   "value": "£101.85",
+   "num": 101.85,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Net revenue (Looker: excl. cancelled)",
+    "Denominator": "Orders",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Sales Daily",
+     "Looker dashboard",
+     1840
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.orders.total_cost",
+   "tool": "Looker",
+   "name": "total_cost",
+   "label": "Total Cost",
+   "description": "",
+   "type": "sum",
+   "expression": "${cost_gbp}",
+   "resolved_sql": "SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.cost_gbp END)",
+   "filters": [
+    "status: -cancelled"
+   ],
+   "format": "",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": true,
+   "tags": [],
+   "folder": "",
+   "file": "views/orders.view.lkml",
+   "line": 73,
+   "code": "measure: total_cost {\n  type: sum\n  hidden: yes\n  sql: ${cost_gbp} ;;\n  filters: [status: \"-cancelled\"]\n}",
+   "commit": {},
+   "metric": null,
+   "value": null,
+   "num": null,
+   "facets": {},
+   "used": [],
+   "status": "Helper",
+   "suggest": null,
+   "conf": null,
+   "why": "Hidden building block of Gross margin %."
+  },
+  {
+   "id": "looker.orders.gross_margin_pct",
+   "tool": "Looker",
+   "name": "gross_margin_pct",
+   "label": "Gross Margin %",
+   "description": "1 minus cost over net revenue, excluding cancelled orders.",
+   "type": "number",
+   "expression": "1 - ${total_cost} / NULLIF(${total_net_revenue}, 0)",
+   "resolved_sql": "1 - (SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.cost_gbp END)) / NULLIF((SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.net_amount_gbp END)), 0)",
+   "filters": [],
+   "format": "percent_1",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [
+    "total_cost",
+    "total_net_revenue"
+   ],
+   "hidden": false,
+   "tags": [
+    "kpi",
+    "finance"
+   ],
+   "folder": "Revenue",
+   "file": "views/orders.view.lkml",
+   "line": 80,
+   "code": "measure: gross_margin_pct {\n  label: \"Gross Margin %\"\n  description: \"1 minus cost over net revenue, excluding cancelled orders.\"\n  type: number\n  sql: 1 - ${total_cost} / NULLIF(${total_net_revenue}, 0) ;;\n  value_format_name: percent_1\n  group_label: \"Revenue\"\n  tags: [\"kpi\", \"finance\"]\n}",
+   "commit": {},
+   "metric": "gross_margin",
+   "value": "38.2%",
+   "num": 38.2,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Net revenue − cost",
+    "Denominator": "Net revenue",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Exec KPI pack",
+     "Looker dashboard",
+     412
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "looker.orders.total_amount",
+   "tool": "Looker",
+   "name": "total_amount",
+   "label": "Total Amount",
+   "description": "",
+   "type": "sum",
+   "expression": "${TABLE}.amount",
+   "resolved_sql": "SUM(orders.amount)",
+   "filters": [],
+   "format": "",
+   "container": "orders",
+   "exposed_in": [
+    "sales.orders"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "file": "views/orders.view.lkml",
+   "line": 90,
+   "code": "measure: total_amount {\n  type: sum\n  sql: ${TABLE}.amount ;;\n}",
+   "commit": {},
+   "metric": null,
+   "value": null,
+   "num": null,
+   "facets": {},
+   "used": [],
+   "status": "Unmapped",
+   "suggest": "net_revenue",
+   "conf": 0.58,
+   "why": "No label or description. Sums a raw 'amount' column on orders. Looks like an older revenue measure."
+  },
+  {
+   "id": "looker.payments.payment_attempts",
+   "tool": "Looker",
+   "name": "payment_attempts",
+   "label": "Payment Attempts",
+   "description": "",
+   "type": "count_distinct",
+   "expression": "${attempt_id}",
+   "resolved_sql": "COUNT(DISTINCT payments.attempt_id)",
+   "filters": [],
+   "format": "",
+   "container": "payments",
+   "exposed_in": [
+    "payments.payments"
+   ],
+   "source_table": "prj-pay.core.fct_payment_attempts",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "file": "views/payments.view.lkml",
+   "line": 20,
+   "code": "measure: payment_attempts {\n  label: \"Payment Attempts\"\n  type: count_distinct\n  sql: ${attempt_id} ;;\n}",
+   "commit": {},
+   "metric": null,
+   "value": null,
+   "num": null,
+   "facets": {},
+   "used": [],
+   "status": "Unmapped",
+   "suggest": "new",
+   "conf": 0.71,
+   "why": "Labelled and visible in an explore, but no business metric yet. Candidate for a new 'Payment attempts' metric."
+  },
+  {
+   "id": "looker.payments.failed_attempts",
+   "tool": "Looker",
+   "name": "failed_attempts",
+   "label": "Failed Attempts",
+   "description": "",
+   "type": "count_distinct",
+   "expression": "${attempt_id}",
+   "resolved_sql": "COUNT(DISTINCT CASE WHEN payments.status = 'FAILED' THEN payments.attempt_id END)",
+   "filters": [
+    "status: FAILED"
+   ],
+   "format": "",
+   "container": "payments",
+   "exposed_in": [
+    "payments.payments"
+   ],
+   "source_table": "prj-pay.core.fct_payment_attempts",
+   "depends_on": [],
+   "hidden": true,
+   "tags": [],
+   "folder": "",
+   "file": "views/payments.view.lkml",
+   "line": 26,
+   "code": "measure: failed_attempts {\n  type: count_distinct\n  hidden: yes\n  sql: ${attempt_id} ;;\n  filters: [status: \"FAILED\"]\n}",
+   "commit": {},
+   "metric": null,
+   "value": null,
+   "num": null,
+   "facets": {},
+   "used": [],
+   "status": "Helper",
+   "suggest": null,
+   "conf": null,
+   "why": "Hidden numerator of Payment failure rate."
+  },
+  {
+   "id": "looker.payments.payment_failure_rate",
+   "tool": "Looker",
+   "name": "payment_failure_rate",
+   "label": "Payment Failure Rate",
+   "description": "Failed attempts over all attempts, retries included.",
+   "type": "number",
+   "expression": "${failed_attempts} / NULLIF(${payment_attempts}, 0)",
+   "resolved_sql": "(COUNT(DISTINCT CASE WHEN payments.status = 'FAILED' THEN payments.attempt_id END)) / NULLIF((COUNT(DISTINCT payments.attempt_id)), 0)",
+   "filters": [],
+   "format": "percent_2",
+   "container": "payments",
+   "exposed_in": [
+    "payments.payments"
+   ],
+   "source_table": "prj-pay.core.fct_payment_attempts",
+   "depends_on": [
+    "failed_attempts",
+    "payment_attempts"
+   ],
+   "hidden": false,
+   "tags": [
+    "kpi"
+   ],
+   "folder": "",
+   "file": "views/payments.view.lkml",
+   "line": 33,
+   "code": "measure: payment_failure_rate {\n  label: \"Payment Failure Rate\"\n  description: \"Failed attempts over all attempts, retries included.\"\n  type: number\n  sql: ${failed_attempts} / NULLIF(${payment_attempts}, 0) ;;\n  value_format_name: percent_2\n  tags: [\"kpi\"]\n}",
+   "commit": {},
+   "metric": "payment_failure_rate",
+   "value": "2.41%",
+   "num": 2.41,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Failed attempts",
+    "Denominator": "All attempts",
+    "Retries": "Included",
+    "Source table": "fct_payment_attempts"
+   },
+   "used": [
+    [
+     "Payments Ops",
+     "Looker dashboard",
+     980
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Customers.Active_Customers",
+   "tool": "Power BI",
+   "name": "Active Customers",
+   "label": "Active Customers",
+   "description": "Customers with a transaction in the last 30 days.",
+   "type": "calculate",
+   "expression": "CALCULATE (\n    DISTINCTCOUNT ( Customers[CustomerID] ),\n    Customers[LastTxnDate] >= TODAY () - 30\n)",
+   "resolved_sql": "",
+   "filters": [
+    "Customers[LastTxnDate] >= TODAY () - 30"
+   ],
+   "format": "#,0",
+   "container": "Finance › Customers",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-cust.core.dim_customer",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "Customer base",
+   "file": "Finance.SemanticModel/definition/tables/Customers.tmdl",
+   "line": 5,
+   "code": "/// Customers with a transaction in the last 30 days.\nmeasure 'Active Customers' =\n        CALCULATE (\n            DISTINCTCOUNT ( Customers[CustomerID] ),\n            Customers[LastTxnDate] >= TODAY () - 30\n        )\n    formatString: #,0\n    displayFolder: Customer base\n    lineageTag: 0c2e-active-customers",
+   "commit": {},
+   "metric": "active_customers",
+   "value": "121,300",
+   "num": 121300,
+   "facets": {
+    "Aggregation": "COUNT DISTINCT",
+    "Value column": "customer_id",
+    "Window": "30 days",
+    "Source table": "dim_customer"
+   },
+   "used": [
+    [
+     "Board MI",
+     "Power BI report",
+     96
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Payments.Payment_Failure_Rate",
+   "tool": "Power BI",
+   "name": "Payment Failure Rate",
+   "label": "Payment Failure Rate",
+   "description": "Failed first attempts over first attempts. Retries are excluded.",
+   "type": "ratio",
+   "expression": "DIVIDE (\n    CALCULATE ( COUNTROWS ( Payments ), Payments[Status] = \"FAILED\", Payments[IsRetry] = FALSE () ),\n    CALCULATE ( COUNTROWS ( Payments ), Payments[IsRetry] = FALSE () )\n)",
+   "resolved_sql": "",
+   "filters": [
+    "Payments[Status] = \"FAILED\"",
+    "Payments[IsRetry] = FALSE ()"
+   ],
+   "format": "0.00%",
+   "container": "Finance › Payments",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-pay.core.fct_payment_attempts",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "file": "Finance.SemanticModel/definition/tables/Payments.tmdl",
+   "line": 5,
+   "code": "/// Failed first attempts over first attempts. Retries are excluded.\nmeasure 'Payment Failure Rate' =\n        DIVIDE (\n            CALCULATE ( COUNTROWS ( Payments ), Payments[Status] = \"FAILED\", Payments[IsRetry] = FALSE () ),\n            CALCULATE ( COUNTROWS ( Payments ), Payments[IsRetry] = FALSE () )\n        )\n    formatString: 0.00%\n    lineageTag: 0c2e-failure-rate",
+   "commit": {},
+   "metric": "payment_failure_rate",
+   "value": "1.62%",
+   "num": 1.62,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Failed first attempts",
+    "Denominator": "First attempts",
+    "Retries": "Excluded",
+    "Source table": "fct_payment_attempts"
+   },
+   "used": [
+    [
+     "Board MI",
+     "Power BI report",
+     96
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Payments.Total_Payment_Value",
+   "tool": "Power BI",
+   "name": "Total Payment Value",
+   "label": "Total Payment Value",
+   "description": "Total value of settled payments.",
+   "type": "calculate",
+   "expression": "CALCULATE ( SUM ( Payments[AmountGBP] ), Payments[Status] = \"SETTLED\" )",
+   "resolved_sql": "",
+   "filters": [
+    "Payments[Status] = \"SETTLED\""
+   ],
+   "format": "£#,0",
+   "container": "Finance › Payments",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-pay.core.fct_payment_attempts",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "file": "Finance.SemanticModel/definition/tables/Payments.tmdl",
+   "line": 14,
+   "code": "/// Total value of settled payments.\nmeasure 'Total Payment Value' = CALCULATE ( SUM ( Payments[AmountGBP] ), Payments[Status] = \"SETTLED\" )\n    formatString: \\£#,0\n    lineageTag: 0c2e-tpv",
+   "commit": {},
+   "metric": "tpv",
+   "value": "£38.6m",
+   "num": 38.6,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "amount_gbp",
+    "Excludes": "Not settled",
+    "Source table": "fct_payment_attempts"
+   },
+   "used": [
+    [
+     "Board MI",
+     "Power BI report",
+     96
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Sales.Net_Revenue",
+   "tool": "Power BI",
+   "name": "Net Revenue",
+   "label": "Net Revenue",
+   "description": "Order value net of discounts, excluding refunded orders. Includes VAT.",
+   "type": "calculate",
+   "expression": "CALCULATE (\n    SUM ( Sales[NetAmountGBP] ),\n    Sales[IsRefund] = FALSE ()\n)",
+   "resolved_sql": "",
+   "filters": [
+    "Sales[IsRefund] = FALSE ()"
+   ],
+   "format": "£#,0",
+   "container": "Finance › Sales",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "Revenue",
+   "file": "Finance.SemanticModel/definition/tables/Sales.tmdl",
+   "line": 5,
+   "code": "/// Order value net of discounts, excluding refunded orders. Includes VAT.\nmeasure 'Net Revenue' =\n        CALCULATE (\n            SUM ( Sales[NetAmountGBP] ),\n            Sales[IsRefund] = FALSE ()\n        )\n    formatString: \\£#,0\n    displayFolder: Revenue\n    lineageTag: 0c2e-net-revenue",
+   "commit": {},
+   "metric": "net_revenue",
+   "value": "£5.00m",
+   "num": 5.0,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "net_amount_gbp",
+    "Excludes": "Refunds",
+    "VAT": "Included",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Board MI",
+     "Power BI report",
+     96
+    ],
+    [
+     "Finance Monthly Pack",
+     "Power BI report",
+     233
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Sales.Order_Count",
+   "tool": "Power BI",
+   "name": "Order Count",
+   "label": "Order Count",
+   "description": "Distinct orders placed.",
+   "type": "count_distinct",
+   "expression": "DISTINCTCOUNT ( Sales[OrderID] )",
+   "resolved_sql": "",
+   "filters": [],
+   "format": "#,0",
+   "container": "Finance › Sales",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "Volume",
+   "file": "Finance.SemanticModel/definition/tables/Sales.tmdl",
+   "line": 15,
+   "code": "/// Distinct orders placed.\nmeasure 'Order Count' = DISTINCTCOUNT ( Sales[OrderID] )\n    formatString: #,0\n    displayFolder: Volume\n    lineageTag: 0c2e-order-count",
+   "commit": {},
+   "metric": "order_count",
+   "value": "48,210",
+   "num": 48210,
+   "facets": {
+    "Aggregation": "COUNT DISTINCT",
+    "Value column": "order_id",
+    "Excludes": "None",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Board MI",
+     "Power BI report",
+     96
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Sales.Avg_Order_Value",
+   "tool": "Power BI",
+   "name": "Avg Order Value",
+   "label": "Avg Order Value",
+   "description": "Net revenue per order.",
+   "type": "ratio",
+   "expression": "DIVIDE ( [Net Revenue], [Order Count] )",
+   "resolved_sql": "",
+   "filters": [],
+   "format": "£#,0.00",
+   "container": "Finance › Sales",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [
+    "Net Revenue",
+    "Order Count"
+   ],
+   "hidden": false,
+   "tags": [],
+   "folder": "Revenue",
+   "file": "Finance.SemanticModel/definition/tables/Sales.tmdl",
+   "line": 21,
+   "code": "/// Net revenue per order.\nmeasure 'Avg Order Value' = DIVIDE ( [Net Revenue], [Order Count] )\n    formatString: \\£#,0.00\n    displayFolder: Revenue\n    lineageTag: 0c2e-aov",
+   "commit": {},
+   "metric": "aov",
+   "value": "£103.71",
+   "num": 103.71,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Net revenue (Power BI: excl. refunds)",
+    "Denominator": "Orders",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Finance Monthly Pack",
+     "Power BI report",
+     233
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "powerbi.Finance.Treasury.Net_Interest_Margin",
+   "tool": "Power BI",
+   "name": "Net Interest Margin",
+   "label": "Net Interest Margin",
+   "description": "Monthly net interest income over average earning assets.",
+   "type": "ratio",
+   "expression": "DIVIDE ( SUM ( Treasury[NetInterestIncome] ), AVERAGE ( Treasury[AvgEarningAssets] ) )",
+   "resolved_sql": "",
+   "filters": [],
+   "format": "0.00%",
+   "container": "Finance › Treasury",
+   "exposed_in": [
+    "Finance semantic model"
+   ],
+   "source_table": "prj-treasury.finance.nim_monthly",
+   "depends_on": [],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "file": "Finance.SemanticModel/definition/tables/Treasury.tmdl",
+   "line": 5,
+   "code": "/// Monthly net interest income over average earning assets.\nmeasure 'Net Interest Margin' = DIVIDE ( SUM ( Treasury[NetInterestIncome] ), AVERAGE ( Treasury[AvgEarningAssets] ) )\n    formatString: 0.00%\n    lineageTag: 0c2e-nim",
+   "commit": {},
+   "metric": "nim",
+   "value": "0.26%",
+   "num": 0.26,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Net interest income",
+    "Denominator": "Avg earning assets",
+    "Source table": "nim_monthly"
+   },
+   "used": [
+    [
+     "Treasury ALCO pack",
+     "Power BI report",
+     41
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "dbt.net_revenue",
+   "tool": "dbt",
+   "name": "net_revenue",
+   "label": "Net revenue",
+   "description": "Recognised revenue for Finance reporting. Excludes VAT, cancelled and refunded orders.",
+   "type": "simple",
+   "expression": "SUM(case when status not in ('cancelled', 'refunded') then net_amount_gbp / (1 + vat_rate) end)",
+   "resolved_sql": "SUM(case when status not in ('cancelled', 'refunded') then net_amount_gbp / (1 + vat_rate) end)",
+   "filters": [],
+   "format": "",
+   "container": "orders",
+   "exposed_in": [
+    "dbt Semantic Layer"
+   ],
+   "source_table": "prj-sales.analytics.orders_daily",
+   "depends_on": [
+    "net_revenue_ex_vat"
+   ],
+   "hidden": false,
+   "tags": [
+    "certified"
+   ],
+   "folder": "",
+   "owner": "Finance reporting",
+   "time_grain": "order_date",
+   "file": "models/semantic/orders.yml",
+   "line": 23,
+   "code": "- name: net_revenue\n  label: Net revenue\n  description: Recognised revenue for Finance reporting. Excludes VAT, cancelled and refunded orders.\n  type: simple\n  type_params:\n    measure: net_revenue_ex_vat\n  meta:\n    owner: Finance reporting\n    tier: certified",
+   "commit": {},
+   "metric": "net_revenue",
+   "value": "£3.99m",
+   "num": 3.99,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "net_amount_gbp ÷ (1 + vat_rate)",
+    "Excludes": "Cancelled and refunds",
+    "VAT": "Excluded",
+    "Source table": "orders_daily"
+   },
+   "used": [
+    [
+     "Finance close workbook",
+     "Semantic Layer (Sheets)",
+     58
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "dbt.total_payment_value",
+   "tool": "dbt",
+   "name": "total_payment_value",
+   "label": "Total payment value",
+   "description": "Total value of settled payments.",
+   "type": "simple",
+   "expression": "SUM(case when status = 'SETTLED' then amount_gbp end)",
+   "resolved_sql": "SUM(case when status = 'SETTLED' then amount_gbp end)",
+   "filters": [],
+   "format": "",
+   "container": "payments",
+   "exposed_in": [
+    "dbt Semantic Layer"
+   ],
+   "source_table": "prj-pay.core.fct_payment_attempts",
+   "depends_on": [
+    "settled_amount_gbp"
+   ],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "owner": "Payments",
+   "time_grain": "settled_date",
+   "file": "models/semantic/payments.yml",
+   "line": 21,
+   "code": "- name: total_payment_value\n  label: Total payment value\n  description: Total value of settled payments.\n  type: simple\n  type_params:\n    measure: settled_amount_gbp\n  meta:\n    owner: Payments",
+   "commit": {},
+   "metric": "tpv",
+   "value": "£38.6m",
+   "num": 38.6,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "amount_gbp",
+    "Excludes": "Not settled",
+    "Source table": "fct_payment_attempts"
+   },
+   "used": [
+    [
+     "Finance close workbook",
+     "Semantic Layer (Sheets)",
+     58
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "dbt.net_interest_margin",
+   "tool": "dbt",
+   "name": "net_interest_margin",
+   "label": "Net interest margin",
+   "description": "Monthly net interest income over average earning assets.",
+   "type": "ratio",
+   "expression": "SAFE_DIVIDE(SUM(net_interest_income), AVG(avg_earning_assets))",
+   "resolved_sql": "SAFE_DIVIDE(SUM(net_interest_income), AVG(avg_earning_assets))",
+   "filters": [],
+   "format": "",
+   "container": "treasury_monthly",
+   "exposed_in": [
+    "dbt Semantic Layer"
+   ],
+   "source_table": "prj-treasury.finance.nim_monthly",
+   "depends_on": [
+    "net_interest_income",
+    "avg_earning_assets"
+   ],
+   "hidden": false,
+   "tags": [
+    "certified"
+   ],
+   "folder": "",
+   "owner": "Treasury",
+   "time_grain": "month",
+   "file": "models/semantic/treasury.yml",
+   "line": 41,
+   "code": "- name: net_interest_margin\n  label: Net interest margin\n  description: Monthly net interest income over average earning assets.\n  type: ratio\n  type_params:\n    numerator: net_interest_income\n    denominator: avg_earning_assets\n  meta:\n    owner: Treasury\n    tier: certified",
+   "commit": {},
+   "metric": "nim",
+   "value": "0.26%",
+   "num": 0.26,
+   "facets": {
+    "Aggregation": "Ratio",
+    "Numerator": "Net interest income",
+    "Denominator": "Avg earning assets",
+    "Source table": "nim_monthly"
+   },
+   "used": [
+    [
+     "Finance close workbook",
+     "Semantic Layer (Sheets)",
+     58
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  },
+  {
+   "id": "dbt.loan_book_balance",
+   "tool": "dbt",
+   "name": "loan_book_balance",
+   "label": "Loan book balance",
+   "description": "Outstanding principal across live loans at month end.",
+   "type": "simple",
+   "expression": "SUM(outstanding_principal_gbp)",
+   "resolved_sql": "SUM(outstanding_principal_gbp)",
+   "filters": [],
+   "format": "",
+   "container": "loans",
+   "exposed_in": [
+    "dbt Semantic Layer"
+   ],
+   "source_table": "prj-treasury.finance.fct_loans",
+   "depends_on": [
+    "outstanding_principal_gbp"
+   ],
+   "hidden": false,
+   "tags": [],
+   "folder": "",
+   "owner": "Treasury",
+   "time_grain": "snapshot_date",
+   "file": "models/semantic/treasury.yml",
+   "line": 51,
+   "code": "- name: loan_book_balance\n  label: Loan book balance\n  description: Outstanding principal across live loans at month end.\n  type: simple\n  type_params:\n    measure: outstanding_principal_gbp\n  meta:\n    owner: Treasury",
+   "commit": {},
+   "metric": "loan_book",
+   "value": "£1.84bn",
+   "num": 1840,
+   "facets": {
+    "Aggregation": "SUM",
+    "Value column": "outstanding_principal_gbp",
+    "Excludes": "None",
+    "Source table": "fct_loans"
+   },
+   "used": [
+    [
+     "Finance close workbook",
+     "Semantic Layer (Sheets)",
+     58
+    ]
+   ],
+   "status": "Mapped",
+   "suggest": null,
+   "conf": null,
+   "why": ""
+  }
+ ],
+ "tables": {
+  "prj-sales.analytics.orders_daily": [
+   [
+    "order_id",
+    "STRING"
+   ],
+   [
+    "customer_id",
+    "STRING"
+   ],
+   [
+    "status",
+    "STRING"
+   ],
+   [
+    "order_ts",
+    "TIMESTAMP"
+   ],
+   [
+    "net_amount_gbp",
+    "NUMERIC"
+   ],
+   [
+    "vat_rate",
+    "NUMERIC"
+   ],
+   [
+    "cost_gbp",
+    "NUMERIC"
+   ],
+   [
+    "is_refund",
+    "BOOL"
+   ],
+   [
+    "amount",
+    "NUMERIC"
+   ]
+  ],
+  "prj-cust.core.dim_customer": [
+   [
+    "customer_id",
+    "STRING"
+   ],
+   [
+    "segment",
+    "STRING"
+   ],
+   [
+    "last_txn_date",
+    "DATE"
+   ],
+   [
+    "opened_at",
+    "DATE"
+   ]
+  ],
+  "prj-pay.core.fct_payment_attempts": [
+   [
+    "attempt_id",
+    "STRING"
+   ],
+   [
+    "status",
+    "STRING"
+   ],
+   [
+    "is_retry",
+    "BOOL"
+   ],
+   [
+    "amount_gbp",
+    "NUMERIC"
+   ],
+   [
+    "settled_date",
+    "DATE"
+   ]
+  ],
+  "prj-treasury.finance.nim_monthly": [
+   [
+    "month",
+    "DATE"
+   ],
+   [
+    "net_interest_income",
+    "NUMERIC"
+   ],
+   [
+    "avg_earning_assets",
+    "NUMERIC"
+   ]
+  ],
+  "prj-treasury.finance.fct_loans": [
+   [
+    "loan_id",
+    "STRING"
+   ],
+   [
+    "outstanding_principal_gbp",
+    "NUMERIC"
+   ],
+   [
+    "snapshot_date",
+    "DATE"
+   ]
+  ]
+ },
+ "nodes": [
+  {
+   "id": "prj-cust.core.dim_customer",
+   "label": "dim_customer",
+   "sub": "BigQuery table",
+   "layer": 1,
+   "kind": "physical"
+  },
+  {
+   "id": "edh.raw_customers",
+   "label": "edh.raw_customers",
+   "sub": "EDH · raw",
+   "layer": 0,
+   "kind": "physical"
+  },
+  {
+   "id": "looker.customers.active_customers_90d",
+   "label": "Active Customers",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:active_customers",
+   "label": "Active customers",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "dash:Customer 360",
+   "label": "Customer 360",
+   "sub": "Looker dashboard",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "looker.customers.churn_rate_90d",
+   "label": "Churn Rate (90 days)",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:churn_rate",
+   "label": "Customer churn rate",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "prj-treasury.finance.fct_loans",
+   "label": "fct_loans",
+   "sub": "BigQuery table",
+   "layer": 1,
+   "kind": "physical"
+  },
+  {
+   "id": "looker.loans.loan_book_balance",
+   "label": "Loan Book Balance",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:loan_book",
+   "label": "Loan book balance",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "dash:Lending Overview",
+   "label": "Lending Overview",
+   "sub": "Looker dashboard",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "prj-sales.analytics.orders_daily",
+   "label": "orders_daily",
+   "sub": "BigQuery table",
+   "layer": 1,
+   "kind": "physical"
+  },
+  {
+   "id": "edh.raw_orders",
+   "label": "edh.raw_orders",
+   "sub": "EDH · raw",
+   "layer": 0,
+   "kind": "physical"
+  },
+  {
+   "id": "looker.orders.order_count",
+   "label": "Orders",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:order_count",
+   "label": "Orders",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "dash:Sales Daily",
+   "label": "Sales Daily",
+   "sub": "Looker dashboard",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "looker.orders.total_net_revenue",
+   "label": "Net Revenue",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:net_revenue",
+   "label": "Net revenue",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "dash:Exec KPI pack",
+   "label": "Exec KPI pack",
+   "sub": "Looker dashboard",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "looker.orders.average_order_value",
+   "label": "Average Order Value",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:aov",
+   "label": "Average order value",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "looker.orders.gross_margin_pct",
+   "label": "Gross Margin %",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:gross_margin",
+   "label": "Gross margin %",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "prj-pay.core.fct_payment_attempts",
+   "label": "fct_payment_attempts",
+   "sub": "BigQuery table",
+   "layer": 1,
+   "kind": "physical"
+  },
+  {
+   "id": "edh.raw_payments",
+   "label": "edh.raw_payments",
+   "sub": "EDH · raw",
+   "layer": 0,
+   "kind": "physical"
+  },
+  {
+   "id": "looker.payments.payment_failure_rate",
+   "label": "Payment Failure Rate",
+   "sub": "LookML measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:payment_failure_rate",
+   "label": "Payment failure rate",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "dash:Payments Ops",
+   "label": "Payments Ops",
+   "sub": "Looker dashboard",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "powerbi.Finance.Customers.Active_Customers",
+   "label": "Active Customers",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "dash:Board MI",
+   "label": "Board MI",
+   "sub": "Power BI report",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "powerbi.Finance.Payments.Payment_Failure_Rate",
+   "label": "Payment Failure Rate",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "powerbi.Finance.Payments.Total_Payment_Value",
+   "label": "Total Payment Value",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:tpv",
+   "label": "Total payment value",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "powerbi.Finance.Sales.Net_Revenue",
+   "label": "Net Revenue",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "dash:Finance Monthly Pack",
+   "label": "Finance Monthly Pack",
+   "sub": "Power BI report",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "powerbi.Finance.Sales.Order_Count",
+   "label": "Order Count",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "powerbi.Finance.Sales.Avg_Order_Value",
+   "label": "Avg Order Value",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "prj-treasury.finance.nim_monthly",
+   "label": "nim_monthly",
+   "sub": "BigQuery table",
+   "layer": 1,
+   "kind": "physical"
+  },
+  {
+   "id": "powerbi.Finance.Treasury.Net_Interest_Margin",
+   "label": "Net Interest Margin",
+   "sub": "DAX measure",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "metric:nim",
+   "label": "Net interest margin",
+   "sub": "Business metric",
+   "layer": 3,
+   "kind": "metric"
+  },
+  {
+   "id": "dash:Treasury ALCO pack",
+   "label": "Treasury ALCO pack",
+   "sub": "Power BI report",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "dbt.net_revenue",
+   "label": "Net revenue",
+   "sub": "dbt metric",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "dash:Finance close workbook",
+   "label": "Finance close workbook",
+   "sub": "Semantic Layer (Sheets)",
+   "layer": 4,
+   "kind": "consumer"
+  },
+  {
+   "id": "dbt.total_payment_value",
+   "label": "Total payment value",
+   "sub": "dbt metric",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "dbt.net_interest_margin",
+   "label": "Net interest margin",
+   "sub": "dbt metric",
+   "layer": 2,
+   "kind": "def"
+  },
+  {
+   "id": "dbt.loan_book_balance",
+   "label": "Loan book balance",
+   "sub": "dbt metric",
+   "layer": 2,
+   "kind": "def"
+  }
+ ],
+ "edges": [
+  [
+   "edh.raw_customers",
+   "prj-cust.core.dim_customer",
+   "physical"
+  ],
+  [
+   "prj-cust.core.dim_customer",
+   "looker.customers.active_customers_90d",
+   "physical"
+  ],
+  [
+   "looker.customers.active_customers_90d",
+   "metric:active_customers",
+   "implements"
+  ],
+  [
+   "looker.customers.active_customers_90d",
+   "dash:Customer 360",
+   "physical"
+  ],
+  [
+   "prj-cust.core.dim_customer",
+   "looker.customers.churn_rate_90d",
+   "physical"
+  ],
+  [
+   "looker.customers.churn_rate_90d",
+   "metric:churn_rate",
+   "implements"
+  ],
+  [
+   "looker.customers.churn_rate_90d",
+   "dash:Customer 360",
+   "physical"
+  ],
+  [
+   "prj-treasury.finance.fct_loans",
+   "looker.loans.loan_book_balance",
+   "physical"
+  ],
+  [
+   "looker.loans.loan_book_balance",
+   "metric:loan_book",
+   "implements"
+  ],
+  [
+   "looker.loans.loan_book_balance",
+   "dash:Lending Overview",
+   "physical"
+  ],
+  [
+   "edh.raw_orders",
+   "prj-sales.analytics.orders_daily",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "looker.orders.order_count",
+   "physical"
+  ],
+  [
+   "looker.orders.order_count",
+   "metric:order_count",
+   "implements"
+  ],
+  [
+   "looker.orders.order_count",
+   "dash:Sales Daily",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "looker.orders.total_net_revenue",
+   "physical"
+  ],
+  [
+   "looker.orders.total_net_revenue",
+   "metric:net_revenue",
+   "implements"
+  ],
+  [
+   "looker.orders.total_net_revenue",
+   "dash:Sales Daily",
+   "physical"
+  ],
+  [
+   "looker.orders.total_net_revenue",
+   "dash:Exec KPI pack",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "looker.orders.average_order_value",
+   "physical"
+  ],
+  [
+   "looker.orders.average_order_value",
+   "metric:aov",
+   "implements"
+  ],
+  [
+   "looker.orders.average_order_value",
+   "dash:Sales Daily",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "looker.orders.gross_margin_pct",
+   "physical"
+  ],
+  [
+   "looker.orders.gross_margin_pct",
+   "metric:gross_margin",
+   "implements"
+  ],
+  [
+   "looker.orders.gross_margin_pct",
+   "dash:Exec KPI pack",
+   "physical"
+  ],
+  [
+   "edh.raw_payments",
+   "prj-pay.core.fct_payment_attempts",
+   "physical"
+  ],
+  [
+   "prj-pay.core.fct_payment_attempts",
+   "looker.payments.payment_failure_rate",
+   "physical"
+  ],
+  [
+   "looker.payments.payment_failure_rate",
+   "metric:payment_failure_rate",
+   "implements"
+  ],
+  [
+   "looker.payments.payment_failure_rate",
+   "dash:Payments Ops",
+   "physical"
+  ],
+  [
+   "prj-cust.core.dim_customer",
+   "powerbi.Finance.Customers.Active_Customers",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Customers.Active_Customers",
+   "metric:active_customers",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Customers.Active_Customers",
+   "dash:Board MI",
+   "physical"
+  ],
+  [
+   "prj-pay.core.fct_payment_attempts",
+   "powerbi.Finance.Payments.Payment_Failure_Rate",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Payments.Payment_Failure_Rate",
+   "metric:payment_failure_rate",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Payments.Payment_Failure_Rate",
+   "dash:Board MI",
+   "physical"
+  ],
+  [
+   "prj-pay.core.fct_payment_attempts",
+   "powerbi.Finance.Payments.Total_Payment_Value",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Payments.Total_Payment_Value",
+   "metric:tpv",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Payments.Total_Payment_Value",
+   "dash:Board MI",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "powerbi.Finance.Sales.Net_Revenue",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Sales.Net_Revenue",
+   "metric:net_revenue",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Sales.Net_Revenue",
+   "dash:Board MI",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Sales.Net_Revenue",
+   "dash:Finance Monthly Pack",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "powerbi.Finance.Sales.Order_Count",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Sales.Order_Count",
+   "metric:order_count",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Sales.Order_Count",
+   "dash:Board MI",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "powerbi.Finance.Sales.Avg_Order_Value",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Sales.Avg_Order_Value",
+   "metric:aov",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Sales.Avg_Order_Value",
+   "dash:Finance Monthly Pack",
+   "physical"
+  ],
+  [
+   "prj-treasury.finance.nim_monthly",
+   "powerbi.Finance.Treasury.Net_Interest_Margin",
+   "physical"
+  ],
+  [
+   "powerbi.Finance.Treasury.Net_Interest_Margin",
+   "metric:nim",
+   "implements"
+  ],
+  [
+   "powerbi.Finance.Treasury.Net_Interest_Margin",
+   "dash:Treasury ALCO pack",
+   "physical"
+  ],
+  [
+   "prj-sales.analytics.orders_daily",
+   "dbt.net_revenue",
+   "physical"
+  ],
+  [
+   "dbt.net_revenue",
+   "metric:net_revenue",
+   "implements"
+  ],
+  [
+   "dbt.net_revenue",
+   "dash:Finance close workbook",
+   "physical"
+  ],
+  [
+   "prj-pay.core.fct_payment_attempts",
+   "dbt.total_payment_value",
+   "physical"
+  ],
+  [
+   "dbt.total_payment_value",
+   "metric:tpv",
+   "implements"
+  ],
+  [
+   "dbt.total_payment_value",
+   "dash:Finance close workbook",
+   "physical"
+  ],
+  [
+   "prj-treasury.finance.nim_monthly",
+   "dbt.net_interest_margin",
+   "physical"
+  ],
+  [
+   "dbt.net_interest_margin",
+   "metric:nim",
+   "implements"
+  ],
+  [
+   "dbt.net_interest_margin",
+   "dash:Finance close workbook",
+   "physical"
+  ],
+  [
+   "prj-treasury.finance.fct_loans",
+   "dbt.loan_book_balance",
+   "physical"
+  ],
+  [
+   "dbt.loan_book_balance",
+   "metric:loan_book",
+   "implements"
+  ],
+  [
+   "dbt.loan_book_balance",
+   "dash:Finance close workbook",
+   "physical"
+  ]
+ ]
+};
+</script>
+<script>
+{
+const D=window.MH,$=s=>document.querySelector(s),S=D.scale;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number(n).toLocaleString("en-GB");
+const main=$("#main");
+const TC={"Looker":"#12b874","Power BI":"#e3b23c","dbt":"#ff7a45"};
+const LANG={"Looker":"LookML","Power BI":"DAX · TMDL","dbt":"dbt Semantic Layer YAML"};
+const M=id=>D.metrics.find(m=>m.id===id),DF=id=>D.defs.find(d=>d.id===id);
+const defsOf=m=>m.defs.map(DF);
+const reviews={},golden={};
+const goldOf=m=>golden[m.id]||m.golden;
+const stc=s=>"st st-"+String(s).split(" ")[0];
+const tool=t=>`<span class="tool"><i style="background:${TC[t]}"></i>${esc(t)}</span>`;
+const toast=t=>{const e=$("#toast");e.textContent=t;e.classList.add("on");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("on"),2400)};
+const count=(el,to)=>{const t0=performance.now();const f=t=>{const k=Math.min(1,(t-t0)/1100),e=1-Math.pow(1-k,3);el.textContent=fmt(Math.round(to*e));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
+const short=t=>t?t.split(".").pop():"";
+/* syntax colouring for LookML, DAX, YAML and SQL: tokenise first, escape each piece */
+const hl=src=>{const re=/(^[ \t]*(?:#|\/\/\/)[^\n]*|--[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|(\$\{[\w.]+\})|(\b\w+\[[^\]\n:"]+\]|\[[^\]\n:"]+\])|\b([A-Z][A-Z_]{1,}|measure|table|view|explore|join)\b|(^[ \t]*-?[ \t]*\w+(?=:))/gm;
+  let out="",i=0,m;while((m=re.exec(src))){out+=esc(src.slice(i,m.index));const t=esc(m[0]);out+=m[1]?`<span class="c">${t}</span>`:m[2]?`<span class="s">${t}</span>`:m[3]?`<span class="ref">${t}</span>`:m[4]?`<span class="fd">${t}</span>`:m[5]?`<span class="k">${t}</span>`:`<span class="ky">${t}</span>`;i=re.lastIndex}return out+esc(src.slice(i))};
+const ss=()=>{try{return localStorage}catch(e){return null}};
+const setTheme=t=>{document.documentElement.dataset.theme=t;try{ss()?.setItem("mh-theme",t)}catch(e){}document.querySelectorAll("#theme button").forEach(b=>b.classList.toggle("on",b.dataset.t===t));window.dispatchEvent(new CustomEvent("mhtheme"))};
+
+/* ---------- views ---------- */
+const V={};
+V.dashboard=()=>{
+  const nr=M("net_revenue"),nd=defsOf(nr),nums=nd.map(d=>d.num),gapV=(Math.max(...nums)-Math.min(...nums)).toFixed(2);
+  const div=D.metrics.filter(m=>m.consistency==="Divergent");
+  main.innerHTML=`<div class="view">
+  <div class="h"><div><div class="crumb">Home</div><h1>Metric command centre</h1><p class="lede">${fmt(S.business_metrics)} business metrics, defined ${fmt(S.definitions)} times in Looker, Power BI and dbt code. ${S.divergent} of them give a different answer depending on which tool you open.</p></div>
+  <div class="chips"><span class="chip on">● 3 repos parsed</span><span class="chip">Built ${esc(D.built)}</span></div></div>
+  <div class="kpis">${[["Business metrics",S.business_metrics,`${S.certified} certified`,"metrics",1],["Definitions in code",S.definitions,"LookML · DAX · dbt","defs"],["Mapped to a metric",S.mapped,`${Math.round(S.mapped/S.definitions*100)}% of definitions`,"review"],["Divergent metrics",S.divergent,"same name, different logic","conflicts"],["Unmapped measures",S.unmapped,`+ ${S.helpers} helper measures`,"review"],["Tables (metadata)",S.tables,`${fmt(S.fields)} fields, supporting`,"sources"]].map(([l,v,n,go,h])=>`<div class="kpi ${h?"hero":""}" data-go="${go}"><div class="l">${l}</div><div class="v" data-n="${v}">0</div><div class="n">${esc(n)}</div></div>`).join("")}</div>
+  <div class="grid">
+    <section class="p c8"><h3>Same metric, three answers <em>${esc(nr.name)} · ${esc(D.period)}</em></h3>
+      <div class="big3">${nd.map(d=>`<div class="vcard" data-go="defs/${esc(d.id)}">${goldOf(nr)===d.id?'<span class="gold">★ Golden</span>':""}${tool(d.tool)}<div class="val">${esc(d.value)}</div><small class="mono" style="font-size:12px;color:var(--ink)">${esc(d.name)}</small><small>Excludes ${esc(d.facets.Excludes.toLowerCase())} · VAT ${esc(d.facets.VAT.toLowerCase())}</small></div>`).join("")}</div>
+      <div class="gap"><b>£${gapV}m gap</b><span>All three read <span class="mono">orders_daily</span>. The difference is the logic written in each tool, not the data.</span><a class="btn pri" href="#conflicts/net_revenue">Compare definitions →</a></div></section>
+    <section class="p c4"><h3>Metric consistency <em>${fmt(S.business_metrics)} metrics</em></h3>
+      <div class="ring" id="ring"></div>
+      <div class="leg">${[["Aligned across tools","var(--g)",S.aligned],["Divergent","var(--amber)",S.divergent],["Defined in one tool","var(--unrev)",S.single]].map(([s,c,n])=>`<div><i class="dot" style="background:${c}"></i>${s}<span class="mono">${fmt(n)}</span></div>`).join("")}</div></section>
+    <section class="p c8"><h3>Where metric definitions live <em>tool → business domain · hover a stream</em></h3><div class="flow" id="flow"></div></section>
+    <section class="p c4"><h3>Needs attention</h3><div class="alerts">
+      ${div.slice(0,3).map(m=>`<div class="al" data-go="conflicts/${m.id}"><div class="ic" style="background:rgba(242,184,75,.12);color:var(--amber)">≠</div><div><b>${esc(m.name)}</b><small>${m.tools.join(" vs ")} · ${m.spread}% apart</small></div></div>`).join("")}
+      <div class="al" data-go="review/looker.orders.total_amount"><div class="ic" style="background:rgba(255,107,107,.12);color:var(--red)">?</div><div><b>total_amount has no owner</b><small>LookML measure, no description · looks like old revenue</small></div></div>
+    </div></section>
+  </div></div>`;
+  main.querySelectorAll(".v[data-n]").forEach(e=>count(e,+e.dataset.n));
+  main.querySelectorAll("[data-go]").forEach(e=>e.onclick=ev=>{if(ev.target.closest("a"))return;location.hash=e.dataset.go});
+  drawRing();drawFlow();
+};
+function drawRing(){const b=$("#ring");if(!b)return;const T=S.aligned+S.divergent+S.single,C=264;let off=0;
+  const seg=[[S.aligned,"var(--g)"],[S.divergent,"var(--amber)"],[S.single,"var(--unrev)"]].map(([n,c])=>{const l=n/T*C;const s=`<circle cx="50" cy="50" r="42" fill="none" style="stroke:${c}" stroke-width="8" stroke-dasharray="${Math.max(0,l-2)} ${C}" stroke-dashoffset="${-off}" transform="rotate(-90 50 50)"/>`;off+=l;return s}).join("");
+  b.innerHTML=`<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" style="stroke:var(--line)" stroke-width="8"/>${seg}</svg><b>${Math.round(S.divergent/T*100)}%<small>give different answers</small></b>`}
+function drawFlow(){
+  const box=$("#flow");if(!box)return;
+  const src=[["Looker",S.looker],["Power BI",S.powerbi],["dbt",S.dbt]],doms=["Sales","Payments","Customer","Treasury"];
+  const tot=src.reduce((a,s)=>a+s[1],0),sh=src.map(s=>Math.max(.08,s[1]/tot)),shs=sh.reduce((a,b)=>a+b,0),share=sh.map(x=>x/shs);
+  const mat=src.map(([t])=>{const c=doms.map(dm=>D.defs.filter(d=>d.tool===t&&d.metric&&M(d.metric).domain===dm).length+.15);const s=c.reduce((a,b)=>a+b,0);return c.map(x=>x/s)});
+  const dv=doms.map((_,j)=>src.reduce((a,_s,i)=>a+share[i]*mat[i][j],0));
+  const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(W<200||H<100)return;const sm=W<600,L=sm?Math.round(W*.28):130,R=W-(sm?Math.round(W*.28):130),fs=sm?11:13,top=10,gap=12;
+    const ys=(arr)=>{const avail=H-20-gap*(arr.length-1);let y=top;return arr.map(v=>{const h=v*avail;const r={y,h};y+=h+gap;return r})};
+    const sy=ys(share),dy=ys(dv);const so=sy.map(r=>r.y),dof=dy.map(r=>r.y);let paths="",parts="";
+    src.forEach(([t],i)=>mat[i].forEach((m,j)=>{const h=sy[i].h*m;const y1=so[i]+h/2,y2=dof[j]+h/2;so[i]+=h;dof[j]+=h;const d=`M${L+8},${y1} C${(L+R)/2},${y1} ${(L+R)/2},${y2} ${R-8},${y2}`;
+      paths+=`<path class="rib" data-s="${i}" d="${d}" stroke="${TC[t]}" stroke-opacity=".3" stroke-width="${Math.max(1.5,h)}" fill="none"/>`;
+      if(m>=.15)parts+=`<circle r="2.4" class="pk"><animateMotion dur="${3+((i*7+j*3)%5)*.6}s" repeatCount="indefinite" begin="-${(i+j)%4}s" path="${d}"/></circle>`}));
+    box.innerHTML=`<svg>${paths}${parts}${src.map(([t,n],i)=>`<rect x="${L}" y="${sy[i].y}" width="8" height="${sy[i].h}" rx="3" fill="${TC[t]}"/><text x="${L-12}" y="${sy[i].y+sy[i].h/2}" text-anchor="end" style="fill:var(--ink)" font-size="${fs}" font-weight="600">${esc(t)}</text><text x="${L-12}" y="${sy[i].y+sy[i].h/2+16}" text-anchor="end" style="fill:var(--dim)" font-size="11">${fmt(n)} defs</text>`).join("")}${doms.map((d,j)=>`<rect x="${R-8}" y="${dy[j].y}" width="8" height="${dy[j].h}" rx="3" style="fill:var(--ink)" opacity=".75"/><text x="${R+12}" y="${dy[j].y+dy[j].h/2+4}" style="fill:var(--ink)" font-size="${fs}">${esc(d)}</text>`).join("")}</svg>`;
+    box.querySelectorAll(".rib").forEach(p=>{p.onmouseenter=()=>box.querySelectorAll(".rib").forEach(q=>q.setAttribute("stroke-opacity",q.dataset.s===p.dataset.s?".75":".08"));p.onmouseleave=()=>box.querySelectorAll(".rib").forEach(q=>q.setAttribute("stroke-opacity",".3"))})};
+  draw();if(box._ro)box._ro.disconnect();box._ro=new ResizeObserver(draw);box._ro.observe(box);
+}
+
+/* ---------- business metrics ---------- */
+const mf={q:"",tool:"All",cons:"All"};
+V.metrics=()=>{
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Business metrics</div><h1>Business metrics</h1><p class="lede">One row per business metric, such as Net revenue. Each one links to every measure that calculates it in Looker, Power BI or dbt, so you can see where they agree and where they don't.</p></div></div>
+  <section class="p"><div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px"><input class="f" id="mq" style="flex:1 1 260px" placeholder="Filter by metric, definition or owner" value="${esc(mf.q)}">
+  <div class="chips" id="mt">${["All","Looker","Power BI","dbt"].map(s=>`<button class="chip ${mf.tool===s?"on":""}" data-s="${s}">${s==="All"?"All tools":s}</button>`).join("")}</div>
+  <select class="f" id="mc" style="width:auto">${["All","Aligned","Divergent","Single source"].map(s=>`<option ${mf.cons===s?"selected":""}>${s}</option>`).join("")}</select></div>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Metric</th><th class="hide">Domain</th><th>Defined in</th><th>Consistency</th><th class="hide">Tier</th><th class="hide">${esc(D.period)} value</th><th class="hide">Used in</th></tr></thead><tbody id="mrows"></tbody></table></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;color:var(--dim);font-size:12px"><span id="mcount"></span><span class="demo">Sample values are illustrative</span></div></section></div>`;
+  const rows=()=>{const r=D.metrics.filter(m=>(mf.tool==="All"||m.tools.includes(mf.tool))&&(mf.cons==="All"||m.consistency===mf.cons)&&(m.name+m.definition+m.owner+m.domain).toLowerCase().includes(mf.q.toLowerCase()));
+    $("#mrows").innerHTML=r.map(m=>{const ds=defsOf(m),vals=[...new Set(ds.map(d=>d.value))];return `<tr data-id="${m.id}"><td><div class="nm">${esc(m.name)}</div><div style="color:var(--dim);font-size:12px;max-width:420px">${esc(m.definition)}</div></td><td class="hide">${esc(m.domain)}</td><td><div class="tools">${m.tools.map(tool).join("")}</div></td><td><span class="${stc(m.consistency)}">${esc(m.consistency)}</span></td><td class="hide"><span class="${stc(m.tier)}">${esc(m.tier)}</span></td><td class="hide mono" style="font-size:13px">${vals.map(esc).join(" · ")}</td><td class="hide">${m.dashboards.length} dashboards</td></tr>`}).join("")||`<tr><td colspan="7" style="color:var(--dim);padding:30px;text-align:center">No metrics match these filters.</td></tr>`;
+    $("#mcount").textContent=`Showing ${r.length} sample metrics of ${fmt(S.business_metrics)}`;
+    main.querySelectorAll("#mrows tr[data-id]").forEach(t=>t.onclick=()=>location.hash="metric/"+t.dataset.id)};
+  rows();
+  $("#mq").oninput=e=>{mf.q=e.target.value;rows()};
+  main.querySelectorAll("#mt .chip").forEach(c=>c.onclick=()=>{mf.tool=c.dataset.s;main.querySelectorAll("#mt .chip").forEach(x=>x.classList.toggle("on",x===c));rows()});
+  $("#mc").onchange=e=>{mf.cons=e.target.value;rows()};
+};
+
+/* ---------- definition card (shared by metric detail and conflicts) ---------- */
+const defCard=(d,m)=>`<div class="defc"><div class="hd">${tool(d.tool)}<b>${esc(d.label)}</b>${m&&goldOf(m)===d.id?'<span class="st st-Certified">★ Golden</span>':""}</div><div class="mono path">${esc(d.file)}:${d.line}</div>
+  ${d.description?`<div style="color:var(--mute);font-size:13px;margin-bottom:10px">${esc(d.description)}</div>`:""}
+  <div class="tabs" data-d="${esc(d.id)}"><button class="on" data-t="code">${esc(LANG[d.tool])}</button>${d.resolved_sql&&d.tool!=="dbt"?'<button data-t="sql">Resolved SQL</button>':""}</div>
+  <div class="code" data-code="${esc(d.id)}">${hl(d.code)}</div></div>`;
+const wireTabs=()=>main.querySelectorAll(".tabs[data-d]").forEach(tb=>tb.querySelectorAll("button").forEach(b=>b.onclick=()=>{const d=DF(tb.dataset.d);tb.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));tb.nextElementSibling.innerHTML=b.dataset.t==="sql"?hl(d.resolved_sql):hl(d.code)}));
+const valueBars=m=>{const ds=defsOf(m),mx=Math.max(...ds.map(d=>d.num));return ds.map(d=>`<div class="vbar"><span>${tool(d.tool)} <span class="mono" style="font-size:12px;color:var(--mute)">${esc(d.name)}</span></span><div class="track"><i data-w="${d.num/mx*100}" style="background:${TC[d.tool]}"></i></div><b>${esc(d.value)}</b></div>`).join("")};
+const grow=()=>requestAnimationFrame(()=>main.querySelectorAll(".track i[data-w]").forEach(i=>i.style.width=i.dataset.w+"%"));
+
+/* ---------- metric detail ---------- */
+V.metric=(id)=>{const m=M(id)||M("net_revenue"),ds=defsOf(m),g=DF(goldOf(m));
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Business metrics / ${esc(m.name)}</div><h1 style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">${esc(m.name)} <span class="${stc(m.tier)}">${esc(m.tier)}</span><span class="${stc(m.consistency)}">${esc(m.consistency)}</span></h1><p class="lede">${esc(m.definition)}</p></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap">${ds.length>1?`<a class="btn pri" href="#conflicts/${m.id}">Compare definitions</a>`:""}<button class="btn" id="chg">Raise a change</button></div></div>
+  <div class="grid"><section class="p c8"><h3>Value by definition <em>${esc(D.period)} · sample</em></h3>${valueBars(m)}
+    ${m.differences.length?`<div class="why"><b>Why they differ.</b> ${m.differences.map(esc).join(" ")}</div>`:ds.length>1?`<div class="why"><b>Aligned.</b> Every tool returns the same value for ${esc(D.period)}.</div>`:`<div class="why"><b>Single source.</b> Only ${esc(ds[0].tool)} defines this metric today.</div>`}
+    <h3 style="margin-top:22px">Definitions in code <em>${ds.length} found in Git</em></h3><div class="defs">${ds.map(d=>defCard(d,m)).join("")}</div></section>
+  <section class="p c4"><h3>Ownership</h3><div class="kv"><div><small>Business owner</small><b>${esc(m.owner)}</b></div><div><small>Data steward</small><b>${esc(m.steward)}</b></div><div><small>Domain</small><b>${esc(m.domain)}</b></div><div><small>Golden definition</small><b>${g?`${tool(g.tool)} <a class="mono" style="color:var(--g);font-size:13px" href="#defs/${esc(g.id)}">${esc(g.name)}</a>`:'<span style="color:var(--amber)">Not chosen yet</span>'}</b></div><div><small>Unit</small><b>${esc(m.unit)}</b></div></div>
+    <h3 style="margin-top:22px">Where it's used <em>${m.views} views in 30 days</em></h3><table class="tbl"><tbody>${ds.flatMap(d=>d.used.map(u=>[u,d])).map(([u,d])=>`<tr style="cursor:default"><td><div class="nm">${esc(u[0])}</div><div class="sub" style="font-family:Inter">${esc(u[1])}</div></td><td style="text-align:right"><span class="tool"><i style="background:${TC[d.tool]}"></i>${fmt(u[2])}</span></td></tr>`).join("")}</tbody></table>
+    <h3 style="margin-top:22px">History</h3>${m.history.length?`<div class="timeline">${m.history.map(h=>`<div><b>${esc(h.what)}</b><br><small>${esc(h.who)} · ${esc(h.when)}</small></div>`).join("")}</div>`:'<p style="color:var(--dim);margin:0">No changes recorded.</p>'}</section>
+  <section class="p c12"><h3>Lineage <a href="#lineage/metric:${m.id}" style="color:var(--g);font:500 12px Inter;text-decoration:none">Open full graph →</a></h3><div class="graph" id="mg" style="height:${Math.max(260,ds.length*90)}px"></div></section></div></div>`;
+  grow();wireTabs();graph($("#mg"),"metric:"+m.id,"both","2",x=>location.hash="lineage/"+encodeURIComponent(x),true);
+  $("#chg").onclick=()=>toast("Change request sent to "+m.owner+" (mocked)");
+};
+
+/* ---------- definitions in code ---------- */
+let dSel="looker.orders.total_net_revenue";const df={tool:"All",st:"All",q:""};
+V.defs=(arg)=>{if(arg&&DF(arg))dSel=arg;
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Definitions in code</div><h1>Definitions in code</h1><p class="lede">Every measure the extractor found in Git: LookML <span class="mono">measure:</span> blocks, Power BI DAX measures and dbt metrics. Each is mapped to a business metric, marked as a helper, or waiting for an owner.</p></div>
+  <div class="chips" id="dst">${["All","Mapped","Helper","Unmapped"].map(k=>`<button class="chip ${df.st===k?"on":""}" data-k="${k}">${k}</button>`).join("")}</div></div>
+  <div class="grid"><section class="p c7"><div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px"><input class="f" id="dq" placeholder="Search measure, view or file" style="flex:1 1 200px" value="${esc(df.q)}"><div class="chips" id="dtl">${["All","Looker","Power BI","dbt"].map(s=>`<button class="chip ${df.tool===s?"on":""}" data-s="${s}">${s==="All"?"All tools":s}</button>`).join("")}</div></div>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Measure</th><th>Tool</th><th class="hide">Type</th><th>Business metric</th></tr></thead><tbody id="drows"></tbody></table></div><div style="color:var(--dim);font-size:12px;margin-top:12px" id="dcount"></div></section>
+  <section class="p c5" id="dpanel"></section></div></div>`;
+  const rows=()=>{const r=D.defs.filter(d=>(df.tool==="All"||d.tool===df.tool)&&(df.st==="All"||(reviews[d.id]?"Mapped":d.status)===df.st)&&(d.name+d.label+d.container+d.file).toLowerCase().includes(df.q.toLowerCase()));
+    $("#drows").innerHTML=r.map(d=>`<tr data-id="${esc(d.id)}" class="${d.id===dSel?"sel":""}"><td><div class="nm">${esc(d.label)}</div><div class="sub">${esc(d.container)}.${esc(d.name)}</div></td><td>${tool(d.tool)}</td><td class="hide mono" style="font-size:12px">${esc(d.type)}</td><td>${d.metric?`<a href="#metric/${d.metric}" style="color:var(--g);text-decoration:none" onclick="event.stopPropagation()">${esc(M(d.metric).name)}</a>`:reviews[d.id]?`<span class="st st-Mapped">${esc(reviews[d.id])}</span>`:`<span class="${stc(d.status)}">${esc(d.status)}</span>`}</td></tr>`).join("")||`<tr><td colspan="4" style="color:var(--dim);padding:30px;text-align:center">No measures match.</td></tr>`;
+    $("#dcount").textContent=`Showing ${r.length} measures parsed from the sample repos (estate: ${fmt(S.definitions)})`;
+    main.querySelectorAll("#drows tr[data-id]").forEach(t=>t.onclick=()=>{dSel=t.dataset.id;rows();panel()})};
+  const panel=()=>{const d=DF(dSel),m=d.metric&&M(d.metric),cols=D.tables[d.source_table]||[];
+    const facts=[["Type",d.type],["Format",d.format||"—"],["Filters",d.filters.join(" · ")||"None"],["Exposed in",d.exposed_in.join(", ")||"—"],["Depends on",d.depends_on.join(", ")||"—"],["Source table",d.source_table]];
+    $("#dpanel").innerHTML=`<h3><span>${esc(d.label)}</span>${tool(d.tool)}</h3><div class="mono" style="color:var(--dim);font-size:12px;margin:-6px 0 12px">${esc(d.file)}:${d.line}</div>
+    ${d.description?`<p style="margin:0 0 12px;color:var(--mute)">${esc(d.description)}</p>`:`<p style="margin:0 0 12px;color:var(--red)">No description in code.</p>`}
+    <div class="tabs" data-d="${esc(d.id)}"><button class="on" data-t="code">${esc(LANG[d.tool])}</button>${d.resolved_sql&&d.tool!=="dbt"?'<button data-t="sql">Resolved SQL</button>':""}</div><div class="code">${hl(d.code)}</div>
+    <div class="kv" style="margin-top:16px;grid-template-columns:1fr 1fr">${facts.map(([l,v])=>`<div><small>${l}</small><b class="${l==="Source table"||l==="Depends on"?"mono":""}" style="font-size:13px">${esc(v)}</b></div>`).join("")}</div>
+    <div class="why">${m?`<b>Implements ${esc(m.name)}.</b> ${esc(D.period)} value ${esc(d.value)}.`:`<b>${esc(reviews[d.id]||d.status)}.</b> ${esc(d.why)}`}</div>
+    ${cols.length?`<h3 style="margin-top:18px">Source table <em>supporting metadata</em></h3><table class="tbl"><tbody>${cols.map(c=>`<tr style="cursor:default"><td class="mono" style="font-size:13px">${esc(c[0])}</td><td style="color:var(--mute);font:12px 'JetBrains Mono';text-align:right">${esc(c[1])}</td></tr>`).join("")}</tbody></table>`:""}
+    <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:18px">${m?`<a class="btn pri" href="#metric/${m.id}">Open ${esc(m.name)}</a><a class="btn" href="#lineage/${encodeURIComponent(d.id)}">Trace lineage</a>`:`<a class="btn pri" href="#review/${esc(d.id)}">Map this measure</a>`}</div>`;
+    wireTabs()};
+  rows();panel();
+  $("#dq").oninput=e=>{df.q=e.target.value;rows()};
+  main.querySelectorAll("#dtl .chip").forEach(c=>c.onclick=()=>{df.tool=c.dataset.s;main.querySelectorAll("#dtl .chip").forEach(x=>x.classList.toggle("on",x===c));rows()});
+  main.querySelectorAll("#dst .chip").forEach(c=>c.onclick=()=>{df.st=c.dataset.k;main.querySelectorAll("#dst .chip").forEach(x=>x.classList.toggle("on",x===c));rows()});
+};
+
+/* ---------- conflicts ---------- */
+let cSel="net_revenue";
+V.conflicts=(arg)=>{if(arg&&M(arg))cSel=arg;let showAll=false;
+  const render=()=>{const list=D.metrics.filter(m=>m.defs.length>1&&(showAll||m.consistency==="Divergent"));if(!list.some(m=>m.id===cSel))cSel=list[0].id;const m=M(cSel),ds=defsOf(m),ref=DF(goldOf(m))||ds[0];
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Conflicts</div><h1>Conflicts</h1><p class="lede">Business metrics that are calculated in more than one tool. The matrix shows each definition's logic side by side and flags where it departs from the golden one.</p></div>
+  <div class="chips"><span class="chip">${S.divergent} divergent in the estate</span><button class="chip ${showAll?"":"on"}" id="xt">Divergent only</button></div></div>
+  <div class="grid"><section class="p c4"><h3>Metrics <em>${list.length} shown</em></h3>${list.map(x=>`<div class="qi ${x.id===cSel?"on":""}" data-i="${x.id}"><b>${esc(x.name)}</b><small>${x.tools.join(" · ")} · ${x.consistency==="Divergent"?x.spread+"% apart":"aligned"}</small></div>`).join("")}</section>
+  <section class="p c8"><h3>${esc(m.name)} <span class="${stc(m.consistency)}">${esc(m.consistency)}</span></h3>
+    <div class="scroll"><table class="mx"><thead><tr><th></th>${ds.map(d=>`<th>${tool(d.tool)}${d.id===goldOf(m)?'<span class="gold" style="margin-top:4px">★ Golden</span>':""}</th>`).join("")}</tr></thead><tbody>
+      <tr><td>Measure</td>${ds.map(d=>`<td class="mono" style="font-size:12px">${esc(d.name)}</td>`).join("")}</tr>
+      <tr><td>${esc(D.period)} value</td>${ds.map(d=>`<td class="${d.value!==ref.value?"diff":""}" style="font:600 15px 'Space Grotesk'">${esc(d.value)}</td>`).join("")}</tr>
+      ${m.facets.map(f=>`<tr><td>${esc(f)}</td>${ds.map(d=>`<td class="${(d.facets[f]||"")!==(ref.facets[f]||"")?"diff":""}">${esc(d.facets[f]||"—")}</td>`).join("")}</tr>`).join("")}
+      <tr><td>Used in</td>${ds.map(d=>`<td>${d.used.map(u=>esc(u[0])).join(", ")}</td>`).join("")}</tr>
+    </tbody></table></div>
+    ${m.differences.length?`<h3 style="margin-top:18px">What differs</h3><ul style="margin:0;padding-left:18px;color:var(--mute)">${m.differences.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}
+    <h3 style="margin-top:18px">Code side by side</h3><div class="cmpN" style="grid-template-columns:repeat(auto-fit,minmax(260px,1fr))">${ds.map(d=>defCard(d,m)).join("")}</div>
+    <h3 style="margin-top:18px">Resolve</h3><div style="display:flex;flex-wrap:wrap;gap:10px">${ds.map(d=>`<button class="btn ${d.id===goldOf(m)?"pri":""}" data-g="${esc(d.id)}">★ Make ${esc(d.tool)} golden</button>`).join("")}<button class="btn" data-a="Fix requested from ${esc(m.owner)}">Ask owner to align</button><button class="btn" data-a="Split into two named metrics (mocked)">Split into two metrics</button></div></section></div></div>`;
+  main.querySelectorAll(".qi").forEach(q=>q.onclick=()=>{cSel=q.dataset.i;render()});$("#xt").onclick=()=>{showAll=!showAll;render()};
+  main.querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>{golden[m.id]=b.dataset.g;toast(`${DF(b.dataset.g).tool} definition is now the golden ${m.name}`);render()});
+  main.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>toast(b.dataset.a));wireTabs()};
+  render();
+};
+
+/* ---------- lineage ---------- */
+const subgraph=(sel,dir,hops)=>{const max=hops==="all"?99:+hops,E=D.edges;const seen=new Map([[sel,0]]);
+  const walk=fwd=>{let front=[sel];for(let h=1;h<=max&&front.length;h++){const nx=[];front.forEach(n=>E.forEach(([a,b])=>{const t=fwd?(a===n&&b):(b===n&&a);if(t&&!seen.has(t)){seen.set(t,h);nx.push(t)}}));front=nx}};
+  if(dir==="both"){let front=[sel];for(let h=1;h<=max&&front.length;h++){const nx=[];front.forEach(n=>E.forEach(([a,b])=>{const t=a===n?b:b===n?a:null;if(t&&!seen.has(t)){seen.set(t,h);nx.push(t)}}));front=nx}}else walk(dir==="down");const ids=new Set(seen.keys());
+  return {nodes:D.nodes.filter(n=>ids.has(n.id)),edges:D.edges.filter(e=>ids.has(e[0])&&ids.has(e[1]))}};
+const lin={sel:"metric:net_revenue",dir:"both",hops:"2"};
+function graph(box,sel,dir,hops,onPick,compact){
+  const g=subgraph(sel,dir,hops);const draw=()=>{const W=box.clientWidth,H=box.clientHeight;if(W<120||H<80)return;
+    const layers=[...new Set(g.nodes.map(n=>n.layer))].sort((a,b)=>a-b);const nw=Math.max(110,Math.min(compact?170:186,(W-40)/layers.length-26)),nh=compact?46:52;
+    const pos={};layers.forEach((L,li)=>{const col=g.nodes.filter(n=>n.layer===L);const x=layers.length===1?W/2-nw/2:20+li*((W-40-nw)/(layers.length-1));col.forEach((n,i)=>pos[n.id]={x,y:(H/(col.length+1))*(i+1)-nh/2})});
+    let es="",pk="";g.edges.forEach(([a,b,t])=>{const A=pos[a],B=pos[b];if(!A||!B)return;const x1=A.x+nw,y1=A.y+nh/2,x2=B.x,y2=B.y+nh/2,mx=(x1+x2)/2,d=`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+      es+=`<path class="edge ${t==="implements"?"impl":""}" d="${d}"/>`;pk+=`<circle r="2.6" class="pk"><animateMotion dur="2.6s" repeatCount="indefinite" begin="-${(a.length+b.length)%3}s" path="${d}"/></circle>`});
+    const tw=nw/7.4;const cut=s=>s.length>tw?s.slice(0,tw-1)+"…":s;
+    box.innerHTML=`<svg>${es}${pk}${g.nodes.map(n=>{const p=pos[n.id],dd=n.kind==="def"&&DF(n.id);return `<g class="node ${n.kind==="metric"?"bm":n.kind==="def"?"def":n.kind==="consumer"?"con":""} ${n.id===sel?"sel":""}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})"><rect width="${nw}" height="${nh}" rx="12"/>${dd?`<rect x="0" y="10" width="3" height="${nh-20}" rx="1.5" style="fill:${TC[dd.tool]};stroke:none"/>`:""}<text x="12" y="${compact?20:22}">${esc(cut(n.label))}</text><text class="s" x="12" y="${compact?36:40}">${esc(n.sub)}</text></g>`}).join("")}</svg>`;
+    box.querySelectorAll(".node").forEach(e=>e.onclick=()=>onPick(e.dataset.id))};
+  draw();if(box._ro)box._ro.disconnect();box._ro=new ResizeObserver(draw);box._ro.observe(box);return g;
+}
+V.lineage=(arg)=>{if(arg&&D.nodes.some(n=>n.id===arg))lin.sel=arg;
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Lineage</div><h1>Lineage</h1><p class="lede">From raw data to warehouse table, to the measure written in each tool, to the business metric it implements and the dashboards that show it.</p></div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px"><div class="seg" id="ldir">${[["up","Upstream"],["down","Downstream"],["both","Both"]].map(([k,l])=>`<button data-k="${k}" class="${lin.dir===k?"on":""}">${l}</button>`).join("")}</div><div class="seg" id="lhop">${[["1","1 hop"],["2","2 hops"],["all","All"]].map(([k,l])=>`<button data-k="${k}" class="${lin.hops===k?"on":""}">${l}</button>`).join("")}</div></div></div>
+  <div class="grid"><section class="p c9" style="padding:8px"><div class="graph" id="gbox"></div><div style="display:flex;flex-wrap:wrap;gap:8px;padding:10px"><span class="chip">▢ Table</span><span class="chip">▌Measure in a tool</span><span class="chip" style="color:var(--g)">┅ Implements business metric</span><span class="chip" style="color:var(--blue)">▢ Dashboard / report</span></div></section>
+  <section class="p c3" id="lpanel"></section></div></div>`;
+  const go=()=>{const g=graph($("#gbox"),lin.sel,lin.dir,lin.hops,id=>{lin.sel=id;go()});const n=D.nodes.find(x=>x.id===lin.sel);
+    const up=D.edges.filter(e=>e[1]===n.id).length,dn=D.edges.filter(e=>e[0]===n.id).length,d=DF(n.id),bm=n.id.startsWith("metric:")&&M(n.id.slice(7));
+    $("#lpanel").innerHTML=`<h3>Selected</h3><div class="kv"><div><small>Node</small><b class="mono" style="font-size:13px">${esc(n.label)}</b></div><div><small>Type</small><b>${esc(n.sub)}</b></div>${d?`<div><small>Tool</small><b>${tool(d.tool)}</b></div><div><small>${esc(D.period)} value</small><b>${esc(d.value||"—")}</b></div>`:""}<div><small>Upstream · downstream</small><b>${up} · ${dn}</b></div><div><small>In view</small><b>${g.nodes.length} nodes · ${g.edges.length} edges</b></div></div>
+    <div style="display:grid;gap:8px;margin-top:18px">${bm?`<a class="btn pri" href="#metric/${bm.id}">Open metric</a>`:d?`<a class="btn pri" href="#defs/${esc(d.id)}">Open definition</a>`:""}<button class="btn" id="lcp">Copy node id</button></div>`;
+    $("#lcp").onclick=()=>{navigator.clipboard?.writeText(n.id).catch(()=>{});toast("Copied "+n.id)}};
+  go();
+  main.querySelectorAll("#ldir button").forEach(b=>b.onclick=()=>{lin.dir=b.dataset.k;main.querySelectorAll("#ldir button").forEach(x=>x.classList.toggle("on",x===b));go()});
+  main.querySelectorAll("#lhop button").forEach(b=>b.onclick=()=>{lin.hops=b.dataset.k;main.querySelectorAll("#lhop button").forEach(x=>x.classList.toggle("on",x===b));go()});
+};
+
+/* ---------- mapping queue ---------- */
+let qTab="Unmapped",qSel=null;
+V.review=(arg)=>{if(arg&&DF(arg)&&!DF(arg).metric){qSel=arg;qTab=DF(arg).status}
+  const queue=D.defs.filter(d=>d.status===qTab);if(!qSel||!queue.some(d=>d.id===qSel))qSel=queue[0].id;
+  const d=DF(qSel);const sug=d.suggest&&d.suggest!=="new"?M(d.suggest):null;let dec=qTab==="Helper"?"helper":d.suggest==="new"?"new":"map";let target=sug?sug.id:D.metrics[0].id;
+  const done=Object.keys(reviews).length,todo=S.unmapped+S.helpers;
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Mapping queue</div><h1>Mapping queue</h1><p class="lede">Measures the extractor found that are not yet linked to a business metric. Map each one, start a new metric, or mark it as a helper, such as a hidden building block.</p></div>
+  <div class="chips"><span class="chip">${fmt(todo-done)} to decide</span><span class="chip on">${done} decided this session</span></div></div>
+  <div class="track" style="margin-bottom:18px;height:4px"><i style="width:${Math.max(.6,(S.mapped+done)/S.definitions*100)}%"></i></div>
+  <div class="grid"><section class="p c4"><div class="seg" style="margin-bottom:12px">${[["Unmapped","Needs mapping"],["Helper","Suggested helpers"]].map(([t,l])=>`<button class="${qTab===t?"on":""}" data-t="${t}">${l}</button>`).join("")}</div>${queue.map(q=>`<div class="qi ${q.id===qSel?"on":""} ${reviews[q.id]?"done":""}" data-id="${esc(q.id)}"><b>${esc(q.label)}</b><small>${esc(q.tool)} · ${esc(q.container)}.${esc(q.name)}</small></div>`).join("")}</section>
+  <section class="p c8" style="border-color:var(--line2)"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span class="mono" style="color:var(--dim);font-size:12px">${esc(d.file)}:${d.line}</span>${tool(d.tool)}</div>
+    <h2 style="font:600 26px 'Space Grotesk';margin:8px 0 6px">${esc(d.label)}</h2><p style="margin:0 0 12px;color:${d.description?"var(--mute)":"var(--red)"}">${esc(d.description||"No description in code.")}</p><div class="code">${hl(d.code)}</div>
+    <div class="why"><b>${d.suggest==="new"?"Suggestion: new metric":sug?`Suggested: ${esc(sug.name)} · ${Math.round(d.conf*100)}% match`:"Suggested: helper measure"}.</b> ${esc(d.why)}</div>
+    <div style="margin-top:16px">Decision</div><div class="seg big" id="dec" style="margin-top:6px;flex-wrap:wrap">${[["map","v","↦ Map to metric"],["new","v","+ New metric"],["helper","f","◌ Helper, not a KPI"],["fix","n","⚑ Needs fix"]].map(([k,c,l])=>`<button class="${c} ${dec===k?"on":""}" data-k="${k}">${l}</button>`).join("")}</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:16px"><label>Business metric<select class="f" id="tg" style="margin-top:6px">${D.metrics.map(x=>`<option value="${x.id}" ${x.id===target?"selected":""}>${esc(x.name)}</option>`).join("")}</select></label><label>Reviewer<input class="f" id="rv" style="margin-top:6px" value="RV"></label></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px"><span style="color:var(--dim);font-size:12px;flex:1">M map · N new · H helper · F fix · → save</span><button class="btn" id="skip">Skip</button><button class="btn pri" id="save">Save and next</button></div></section></div></div>`;
+  const setDec=k=>{dec=k;main.querySelectorAll("#dec button").forEach(b=>b.classList.toggle("on",b.dataset.k===k));$("#tg").disabled=k!=="map"};setDec(dec);
+  main.querySelectorAll("#dec button").forEach(b=>b.onclick=()=>setDec(b.dataset.k));
+  main.querySelectorAll(".qi").forEach(q=>q.onclick=()=>{qSel=q.dataset.id;V.review()});
+  main.querySelectorAll(".seg:not(.big) button").forEach(b=>b.onclick=()=>{qTab=b.dataset.t;qSel=null;V.review()});
+  const next=()=>{const i=queue.findIndex(q=>q.id===qSel);qSel=queue[(i+1)%queue.length].id;V.review()};
+  $("#skip").onclick=next;$("#save").onclick=()=>{const lab={map:"Mapped to "+M($("#tg").value).name,new:"New metric proposed",helper:"Helper",fix:"Needs fix"}[dec];reviews[d.id]=lab;toast(`${d.label}: ${lab}`);next()};
+  V.review.key=e=>{if(e.target.matches("input,textarea,select"))return;const k=e.key.toLowerCase();({m:"map",n:"new",h:"helper",f:"fix"})[k]&&setDec({m:"map",n:"new",h:"helper",f:"fix"}[k]);if(e.key==="ArrowRight")$("#save").click()};
+};
+document.addEventListener("keydown",e=>{if(location.hash.startsWith("#review")&&V.review.key&&!$(".pal"))V.review.key(e)});
+
+/* ---------- sources ---------- */
+V.sources=()=>{const R={"Looker":["looker-analytics","*.view.lkml, *.model.lkml","lkml (open-source Python parser)",S.looker],"Power BI":["powerbi-finance","PBIP · definition/tables/*.tmdl","TMDL reader (measure blocks)",S.powerbi],"dbt":["dbt-warehouse","models/**/*.yml","PyYAML: semantic_models + metrics",S.dbt]};
+  main.innerHTML=`<div class="view"><div class="h"><div><div class="crumb">Home / Sources</div><h1>Sources</h1><p class="lede">Metrics are captured from the code where they are defined. Each BI tool keeps its measures in a Git repo, and the extractor reads them the same way a developer would.</p></div>
+  <div class="chips"><span class="chip">Last extract ${esc(D.extracted.replace("T"," ").slice(0,16))}</span></div></div>
+  <div class="grid">
+  <section class="p c12"><h3>How a metric is captured</h3><div class="steps">${[["Clone","Pull the LookML, Power BI (PBIP) and dbt repos on every merge to main."],["Parse","Read every measure block: name, label, description, type, SQL or DAX, filters, format."],["Resolve","Expand field references to SQL, find the explores and the BigQuery table behind each measure."],["Map","Link each measure to a business metric in the glossary, or flag it as a helper."],["Compare","Line up definitions of the same metric, highlight differences, certify the golden one."]].map(([t,s],i)=>`<div class="step"><div class="n">${i+1}</div><b>${t}</b><small>${s}</small></div>`).join("")}</div></section>
+  ${D.repos.map(r=>{const x=R[r.tool];return `<section class="p c4"><div class="repo" style="border:0;padding:0;background:none"><div class="t"><b class="mono" style="font-size:14px">${esc(x[0])}</b>${tool(r.tool)}</div><div class="kv" style="margin-top:12px"><div><small>Files read</small><b class="mono" style="font-size:12px">${esc(x[1])}</b></div><div><small>Parser</small><b style="font-size:13px">${esc(x[2])}</b></div><div><small>Parsed in this demo</small><b>${r.definitions} measures · ${r.files} files</b></div><div><small>Estate (POC catalogue)</small><b>${fmt(x[3])} measures</b></div></div></div></section>`}).join("")}
+  <section class="p c7"><h3>Metric or metadata?</h3><div class="vs"><div><h4>Metric (the core record)</h4><ul><li>A named calculation, such as Net revenue</li><li>Its logic: aggregation, SQL or DAX, filters</li><li>Format, owner, golden definition</li><li>Where it is used and what it returned</li></ul></div><div><h4>Metadata (supporting detail)</h4><ul><li>Tables and views in BigQuery</li><li>Columns and data types</li><li>Projects, datasets, pipelines</li><li>Used to trace lineage, not counted as metrics</li></ul></div></div>
+    <h3 style="margin-top:20px">Supporting metadata feeds</h3><table class="tbl"><tbody>${[["BigQuery INFORMATION_SCHEMA",`${fmt(S.tables)} tables · ${fmt(S.fields)} fields`],["Looker System Activity API","Dashboard and tile usage per measure"],["Power BI Scanner API","Report usage per DAX measure"]].map(r=>`<tr style="cursor:default"><td class="nm">${r[0]}</td><td style="color:var(--mute);text-align:right">${r[1]}</td></tr>`).join("")}</tbody></table></section>
+  <section class="p c5"><h3>The extractor <em>extractor/extract_metrics.py</em></h3><div class="code" style="font-size:12px">${hl(`# pip install lkml pyyaml
+import lkml
+
+for f in repo.rglob("*.view.lkml"):
+    for view in lkml.load(f.read_text())["views"]:
+        for m in view.get("measures", []):
+            yield {
+              "tool": "Looker",
+              "name": m["name"],
+              "label": m.get("label"),
+              "type": m.get("type"),
+              "sql": m.get("sql"),
+              "filters": m.get("filters__all"),
+              "source_table": view["sql_table_name"],
+            }`)}</div>
+  <div class="code" style="font-size:12px;margin-top:10px;white-space:pre-wrap">${esc(`$ python extract_metrics.py --looker looker-analytics --powerbi powerbi-finance --dbt dbt-warehouse
+`+D.repos.map(r=>`${r.tool.padEnd(9)} ${r.definitions} definitions in ${r.files} files`).join("\n")+`
+wrote ${D.defs.length} definitions to metrics.json`)}</div></section>
+  </div></div>`;
+};
+
+/* ---------- router ---------- */
+const route=()=>{const h=location.hash.slice(1)||"dashboard",ix=h.indexOf("/"),v=ix<0?h:h.slice(0,ix),arg=ix<0?undefined:h.slice(ix+1);const fn=V[v]||V.dashboard;
+  document.querySelectorAll("#rail a").forEach(a=>a.classList.toggle("on",a.dataset.v===(V[v]?v:"dashboard")));
+  main.scrollTop=0;try{fn(arg&&decodeURIComponent(arg))}catch(err){console.error(err);main.innerHTML=`<p style="color:var(--red)">Something went wrong: ${esc(err.message)}</p>`}};
+setTheme(document.documentElement.dataset.theme||"light");document.querySelectorAll("#theme button").forEach(b=>b.onclick=()=>setTheme(b.dataset.t));
+window.addEventListener("mhtheme",()=>{if(!location.hash||location.hash==="#dashboard")drawFlow()});
+window.addEventListener("hashchange",route);route();
+
+/* ---------- command palette ---------- */
+const search=q=>{q=q.trim().toLowerCase();if(!q)return D.metrics.slice(0,5).map(m=>({type:"Metric",id:m.id,label:m.name,sub:m.tools.join(" · ")}));const r=[];
+  D.metrics.forEach(m=>(m.name+" "+m.definition).toLowerCase().includes(q)&&r.push({type:"Metric",id:m.id,label:m.name,sub:m.tools.join(" · ")}));
+  D.defs.forEach(d=>(d.name+" "+d.label+" "+d.container+" "+d.code).toLowerCase().includes(q)&&r.push({type:"Measure",id:d.id,label:d.label,sub:d.tool+" · "+d.container+"."+d.name}));
+  D.nodes.forEach(n=>(n.kind==="physical"||n.kind==="consumer")&&n.label.toLowerCase().includes(q)&&r.push({type:n.kind==="consumer"?"Dashboard":"Table",id:n.id,label:n.label,sub:n.sub}));
+  return r.slice(0,9)};
+const openPal=()=>{if($(".pal"))return;const p=document.createElement("div");p.className="pal";p.innerHTML=`<div><input placeholder="Search metrics, measures, tables… try 'revenue'"><div id="pr"></div><div class="hint">↑ ↓ to move · Enter to open · Esc to close</div></div>`;document.body.appendChild(p);
+  const inp=p.querySelector("input");let res=[],i=0;const go=r=>{p.remove();location.hash=r.type==="Metric"?"metric/"+r.id:r.type==="Measure"?"defs/"+encodeURIComponent(r.id):"lineage/"+encodeURIComponent(r.id)};
+  const show=()=>{res=search(inp.value);p.querySelector("#pr").innerHTML=res.map((r,k)=>`<div class="r ${k===i?"on":""}" data-k="${k}"><small>${r.type}</small><span>${esc(r.label)}<small>${esc(r.sub)}</small></span></div>`).join("")||'<div class="hint">No matches</div>';p.querySelectorAll(".r").forEach(e=>e.onclick=()=>go(res[+e.dataset.k]))};
+  inp.oninput=()=>{i=0;show()};inp.onkeydown=e=>{if(e.key==="Escape")p.remove();if(e.key==="ArrowDown"){i=Math.min(res.length-1,i+1);show()}if(e.key==="ArrowUp"){i=Math.max(0,i-1);show()}if(e.key==="Enter"&&res[i])go(res[i])};
+  p.onclick=e=>{if(e.target===p)p.remove()};show();inp.focus()};
+$("#openPal").onclick=openPal;
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPal()}});
+}
+</script>
+</body></html>

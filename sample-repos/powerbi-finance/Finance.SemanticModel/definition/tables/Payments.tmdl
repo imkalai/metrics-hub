@@ -1,0 +1,39 @@
+table Payments
+	lineageTag: 6b1f0d6e-payments
+
+	/// Failed first attempts over first attempts. Retries are excluded.
+	measure 'Payment Failure Rate' =
+			DIVIDE (
+			    CALCULATE ( COUNTROWS ( Payments ), Payments[Status] = "FAILED", Payments[IsRetry] = FALSE () ),
+			    CALCULATE ( COUNTROWS ( Payments ), Payments[IsRetry] = FALSE () )
+			)
+		formatString: 0.00%
+		lineageTag: 0c2e-failure-rate
+
+	/// Total value of settled payments.
+	measure 'Total Payment Value' = CALCULATE ( SUM ( Payments[AmountGBP] ), Payments[Status] = "SETTLED" )
+		formatString: \£#,0
+		lineageTag: 0c2e-tpv
+
+	column Status
+		dataType: string
+		sourceColumn: status
+
+	column IsRetry
+		dataType: boolean
+		sourceColumn: is_retry
+
+	column AmountGBP
+		dataType: decimal
+		sourceColumn: amount_gbp
+
+	partition Payments = m
+		mode: directQuery
+		source =
+				let
+				    Source = GoogleBigQuery.Database([BillingProject="prj-pay"]),
+				    Project = Source{[Name="prj-pay"]}[Data],
+				    Dataset = Project{[Name="core",Kind="Schema"]}[Data],
+				    Payments = Dataset{[Name="fct_payment_attempts",Kind="Table"]}[Data]
+				in
+				    Payments

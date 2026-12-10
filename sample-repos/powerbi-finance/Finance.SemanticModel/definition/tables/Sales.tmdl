@@ -1,0 +1,47 @@
+table Sales
+	lineageTag: 6b1f0d6e-sales
+
+	/// Order value net of discounts, excluding refunded orders. Includes VAT.
+	measure 'Net Revenue' =
+			CALCULATE (
+			    SUM ( Sales[NetAmountGBP] ),
+			    Sales[IsRefund] = FALSE ()
+			)
+		formatString: \£#,0
+		displayFolder: Revenue
+		lineageTag: 0c2e-net-revenue
+
+	/// Distinct orders placed.
+	measure 'Order Count' = DISTINCTCOUNT ( Sales[OrderID] )
+		formatString: #,0
+		displayFolder: Volume
+		lineageTag: 0c2e-order-count
+
+	/// Net revenue per order.
+	measure 'Avg Order Value' = DIVIDE ( [Net Revenue], [Order Count] )
+		formatString: \£#,0.00
+		displayFolder: Revenue
+		lineageTag: 0c2e-aov
+
+	column OrderID
+		dataType: string
+		sourceColumn: order_id
+
+	column NetAmountGBP
+		dataType: decimal
+		sourceColumn: net_amount_gbp
+
+	column IsRefund
+		dataType: boolean
+		sourceColumn: is_refund
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+				    Source = GoogleBigQuery.Database([BillingProject="prj-sales"]),
+				    Project = Source{[Name="prj-sales"]}[Data],
+				    Dataset = Project{[Name="analytics",Kind="Schema"]}[Data],
+				    Orders = Dataset{[Name="orders_daily",Kind="Table"]}[Data]
+				in
+				    Orders

@@ -1,0 +1,26 @@
+table Treasury
+	lineageTag: 6b1f0d6e-treasury
+
+	/// Monthly net interest income over average earning assets.
+	measure 'Net Interest Margin' = DIVIDE ( SUM ( Treasury[NetInterestIncome] ), AVERAGE ( Treasury[AvgEarningAssets] ) )
+		formatString: 0.00%
+		lineageTag: 0c2e-nim
+
+	column NetInterestIncome
+		dataType: decimal
+		sourceColumn: net_interest_income
+
+	column AvgEarningAssets
+		dataType: decimal
+		sourceColumn: avg_earning_assets
+
+	partition Treasury = m
+		mode: import
+		source =
+				let
+				    Source = GoogleBigQuery.Database([BillingProject="prj-treasury"]),
+				    Project = Source{[Name="prj-treasury"]}[Data],
+				    Dataset = Project{[Name="finance",Kind="Schema"]}[Data],
+				    Nim = Dataset{[Name="nim_monthly",Kind="Table"]}[Data]
+				in
+				    Nim

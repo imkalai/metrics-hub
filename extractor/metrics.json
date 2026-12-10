@@ -1,0 +1,727 @@
+{
+  "generated": "2026-12-09T14:58:35",
+  "repos": [
+    {
+      "tool": "Looker",
+      "repo": "looker-analytics",
+      "definitions": 14,
+      "files": 4
+    },
+    {
+      "tool": "Power BI",
+      "repo": "powerbi-finance",
+      "definitions": 7,
+      "files": 4
+    },
+    {
+      "tool": "dbt",
+      "repo": "dbt-warehouse",
+      "definitions": 4,
+      "files": 3
+    }
+  ],
+  "definitions": [
+    {
+      "id": "looker.customers.active_customers_90d",
+      "tool": "Looker",
+      "name": "active_customers_90d",
+      "label": "Active Customers",
+      "description": "Customers with at least one transaction in the last 90 days.",
+      "type": "count_distinct",
+      "expression": "${customer_id}",
+      "resolved_sql": "COUNT(DISTINCT CASE WHEN customers.last_txn_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) THEN customers.customer_id END)",
+      "filters": [
+        "last_txn_date: 90 days"
+      ],
+      "format": "",
+      "container": "customers",
+      "exposed_in": [
+        "sales.customers",
+        "sales.orders"
+      ],
+      "source_table": "prj-cust.core.dim_customer",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [
+        "kpi"
+      ],
+      "folder": "Customer base",
+      "file": "views/customers.view.lkml",
+      "line": 27,
+      "code": "measure: active_customers_90d {\n  label: \"Active Customers\"\n  description: \"Customers with at least one transaction in the last 90 days.\"\n  type: count_distinct\n  sql: ${customer_id} ;;\n  filters: [last_txn_date: \"90 days\"]\n  group_label: \"Customer base\"\n  tags: [\"kpi\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.customers.opening_customers",
+      "tool": "Looker",
+      "name": "opening_customers",
+      "label": "Opening Customers",
+      "description": "",
+      "type": "count_distinct",
+      "expression": "${customer_id}",
+      "resolved_sql": "COUNT(DISTINCT CASE WHEN customers.opened_at < DATE_TRUNC(CURRENT_DATE(), QUARTER) THEN customers.customer_id END)",
+      "filters": [
+        "is_open_at_period_start: yes"
+      ],
+      "format": "",
+      "container": "customers",
+      "exposed_in": [
+        "sales.customers",
+        "sales.orders"
+      ],
+      "source_table": "prj-cust.core.dim_customer",
+      "depends_on": [],
+      "hidden": true,
+      "tags": [],
+      "folder": "",
+      "file": "views/customers.view.lkml",
+      "line": 37,
+      "code": "measure: opening_customers {\n  type: count_distinct\n  hidden: yes\n  sql: ${customer_id} ;;\n  filters: [is_open_at_period_start: \"yes\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.customers.churn_rate_90d",
+      "tool": "Looker",
+      "name": "churn_rate_90d",
+      "label": "Churn Rate (90 days)",
+      "description": "Share of customers open at the start of the quarter with no transaction in 90 days.",
+      "type": "number",
+      "expression": "1 - ${active_customers_90d} / NULLIF(${opening_customers}, 0)",
+      "resolved_sql": "1 - (COUNT(DISTINCT CASE WHEN customers.last_txn_date >= DATE_SUB(CURRENT_DATE(), INTERVAL 90 DAY) THEN customers.customer_id END)) / NULLIF((COUNT(DISTINCT CASE WHEN customers.opened_at < DATE_TRUNC(CURRENT_DATE(), QUARTER) THEN customers.customer_id END)), 0)",
+      "filters": [],
+      "format": "percent_1",
+      "container": "customers",
+      "exposed_in": [
+        "sales.customers",
+        "sales.orders"
+      ],
+      "source_table": "prj-cust.core.dim_customer",
+      "depends_on": [
+        "active_customers_90d",
+        "opening_customers"
+      ],
+      "hidden": false,
+      "tags": [
+        "kpi"
+      ],
+      "folder": "Customer base",
+      "file": "views/customers.view.lkml",
+      "line": 44,
+      "code": "measure: churn_rate_90d {\n  label: \"Churn Rate (90 days)\"\n  description: \"Share of customers open at the start of the quarter with no transaction in 90 days.\"\n  type: number\n  sql: 1 - ${active_customers_90d} / NULLIF(${opening_customers}, 0) ;;\n  value_format_name: percent_1\n  group_label: \"Customer base\"\n  tags: [\"kpi\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.loans.loan_book_balance",
+      "tool": "Looker",
+      "name": "loan_book_balance",
+      "label": "Loan Book Balance",
+      "description": "Outstanding principal across all live loans, month-end snapshot.",
+      "type": "sum",
+      "expression": "${outstanding_principal_gbp}",
+      "resolved_sql": "SUM(loans.outstanding_principal_gbp)",
+      "filters": [],
+      "format": "gbp_0",
+      "container": "loans",
+      "exposed_in": [
+        "finance.loans"
+      ],
+      "source_table": "prj-treasury.finance.fct_loans",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [
+        "kpi",
+        "finance"
+      ],
+      "folder": "",
+      "file": "views/loans.view.lkml",
+      "line": 16,
+      "code": "measure: loan_book_balance {\n  label: \"Loan Book Balance\"\n  description: \"Outstanding principal across all live loans, month-end snapshot.\"\n  type: sum\n  sql: ${outstanding_principal_gbp} ;;\n  value_format_name: gbp_0\n  tags: [\"kpi\", \"finance\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.count",
+      "tool": "Looker",
+      "name": "count",
+      "label": "Count",
+      "description": "",
+      "type": "count",
+      "expression": "",
+      "resolved_sql": "COUNT(*)",
+      "filters": [],
+      "format": "",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "file": "views/orders.view.lkml",
+      "line": 38,
+      "code": "measure: count {\n  type: count\n  drill_fields: [order_id, status]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.order_count",
+      "tool": "Looker",
+      "name": "order_count",
+      "label": "Orders",
+      "description": "Distinct orders placed, all statuses.",
+      "type": "count_distinct",
+      "expression": "${order_id}",
+      "resolved_sql": "COUNT(DISTINCT orders.order_id)",
+      "filters": [],
+      "format": "",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [
+        "kpi"
+      ],
+      "folder": "Volume",
+      "file": "views/orders.view.lkml",
+      "line": 43,
+      "code": "measure: order_count {\n  label: \"Orders\"\n  description: \"Distinct orders placed, all statuses.\"\n  type: count_distinct\n  sql: ${order_id} ;;\n  group_label: \"Volume\"\n  tags: [\"kpi\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.total_net_revenue",
+      "tool": "Looker",
+      "name": "total_net_revenue",
+      "label": "Net Revenue",
+      "description": "Order value after discounts, excluding cancelled orders. Includes VAT.",
+      "type": "sum",
+      "expression": "${net_amount_gbp}",
+      "resolved_sql": "SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.net_amount_gbp END)",
+      "filters": [
+        "status: -cancelled"
+      ],
+      "format": "gbp_0",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [
+        "kpi",
+        "finance"
+      ],
+      "folder": "Revenue",
+      "file": "views/orders.view.lkml",
+      "line": 52,
+      "code": "measure: total_net_revenue {\n  label: \"Net Revenue\"\n  description: \"Order value after discounts, excluding cancelled orders. Includes VAT.\"\n  type: sum\n  sql: ${net_amount_gbp} ;;\n  filters: [status: \"-cancelled\"]\n  value_format_name: gbp_0\n  group_label: \"Revenue\"\n  tags: [\"kpi\", \"finance\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.average_order_value",
+      "tool": "Looker",
+      "name": "average_order_value",
+      "label": "Average Order Value",
+      "description": "Net revenue divided by orders.",
+      "type": "number",
+      "expression": "${total_net_revenue} / NULLIF(${order_count}, 0)",
+      "resolved_sql": "(SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.net_amount_gbp END)) / NULLIF((COUNT(DISTINCT orders.order_id)), 0)",
+      "filters": [],
+      "format": "gbp",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [
+        "order_count",
+        "total_net_revenue"
+      ],
+      "hidden": false,
+      "tags": [
+        "kpi"
+      ],
+      "folder": "Revenue",
+      "file": "views/orders.view.lkml",
+      "line": 63,
+      "code": "measure: average_order_value {\n  label: \"Average Order Value\"\n  description: \"Net revenue divided by orders.\"\n  type: number\n  sql: ${total_net_revenue} / NULLIF(${order_count}, 0) ;;\n  value_format_name: gbp\n  group_label: \"Revenue\"\n  tags: [\"kpi\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.total_cost",
+      "tool": "Looker",
+      "name": "total_cost",
+      "label": "Total Cost",
+      "description": "",
+      "type": "sum",
+      "expression": "${cost_gbp}",
+      "resolved_sql": "SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.cost_gbp END)",
+      "filters": [
+        "status: -cancelled"
+      ],
+      "format": "",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": true,
+      "tags": [],
+      "folder": "",
+      "file": "views/orders.view.lkml",
+      "line": 73,
+      "code": "measure: total_cost {\n  type: sum\n  hidden: yes\n  sql: ${cost_gbp} ;;\n  filters: [status: \"-cancelled\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.gross_margin_pct",
+      "tool": "Looker",
+      "name": "gross_margin_pct",
+      "label": "Gross Margin %",
+      "description": "1 minus cost over net revenue, excluding cancelled orders.",
+      "type": "number",
+      "expression": "1 - ${total_cost} / NULLIF(${total_net_revenue}, 0)",
+      "resolved_sql": "1 - (SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.cost_gbp END)) / NULLIF((SUM(CASE WHEN orders.status <> 'cancelled' THEN orders.net_amount_gbp END)), 0)",
+      "filters": [],
+      "format": "percent_1",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [
+        "total_cost",
+        "total_net_revenue"
+      ],
+      "hidden": false,
+      "tags": [
+        "kpi",
+        "finance"
+      ],
+      "folder": "Revenue",
+      "file": "views/orders.view.lkml",
+      "line": 80,
+      "code": "measure: gross_margin_pct {\n  label: \"Gross Margin %\"\n  description: \"1 minus cost over net revenue, excluding cancelled orders.\"\n  type: number\n  sql: 1 - ${total_cost} / NULLIF(${total_net_revenue}, 0) ;;\n  value_format_name: percent_1\n  group_label: \"Revenue\"\n  tags: [\"kpi\", \"finance\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.orders.total_amount",
+      "tool": "Looker",
+      "name": "total_amount",
+      "label": "Total Amount",
+      "description": "",
+      "type": "sum",
+      "expression": "${TABLE}.amount",
+      "resolved_sql": "SUM(orders.amount)",
+      "filters": [],
+      "format": "",
+      "container": "orders",
+      "exposed_in": [
+        "sales.orders"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "file": "views/orders.view.lkml",
+      "line": 90,
+      "code": "measure: total_amount {\n  type: sum\n  sql: ${TABLE}.amount ;;\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.payments.payment_attempts",
+      "tool": "Looker",
+      "name": "payment_attempts",
+      "label": "Payment Attempts",
+      "description": "",
+      "type": "count_distinct",
+      "expression": "${attempt_id}",
+      "resolved_sql": "COUNT(DISTINCT payments.attempt_id)",
+      "filters": [],
+      "format": "",
+      "container": "payments",
+      "exposed_in": [
+        "payments.payments"
+      ],
+      "source_table": "prj-pay.core.fct_payment_attempts",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "file": "views/payments.view.lkml",
+      "line": 20,
+      "code": "measure: payment_attempts {\n  label: \"Payment Attempts\"\n  type: count_distinct\n  sql: ${attempt_id} ;;\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.payments.failed_attempts",
+      "tool": "Looker",
+      "name": "failed_attempts",
+      "label": "Failed Attempts",
+      "description": "",
+      "type": "count_distinct",
+      "expression": "${attempt_id}",
+      "resolved_sql": "COUNT(DISTINCT CASE WHEN payments.status = 'FAILED' THEN payments.attempt_id END)",
+      "filters": [
+        "status: FAILED"
+      ],
+      "format": "",
+      "container": "payments",
+      "exposed_in": [
+        "payments.payments"
+      ],
+      "source_table": "prj-pay.core.fct_payment_attempts",
+      "depends_on": [],
+      "hidden": true,
+      "tags": [],
+      "folder": "",
+      "file": "views/payments.view.lkml",
+      "line": 26,
+      "code": "measure: failed_attempts {\n  type: count_distinct\n  hidden: yes\n  sql: ${attempt_id} ;;\n  filters: [status: \"FAILED\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "looker.payments.payment_failure_rate",
+      "tool": "Looker",
+      "name": "payment_failure_rate",
+      "label": "Payment Failure Rate",
+      "description": "Failed attempts over all attempts, retries included.",
+      "type": "number",
+      "expression": "${failed_attempts} / NULLIF(${payment_attempts}, 0)",
+      "resolved_sql": "(COUNT(DISTINCT CASE WHEN payments.status = 'FAILED' THEN payments.attempt_id END)) / NULLIF((COUNT(DISTINCT payments.attempt_id)), 0)",
+      "filters": [],
+      "format": "percent_2",
+      "container": "payments",
+      "exposed_in": [
+        "payments.payments"
+      ],
+      "source_table": "prj-pay.core.fct_payment_attempts",
+      "depends_on": [
+        "failed_attempts",
+        "payment_attempts"
+      ],
+      "hidden": false,
+      "tags": [
+        "kpi"
+      ],
+      "folder": "",
+      "file": "views/payments.view.lkml",
+      "line": 33,
+      "code": "measure: payment_failure_rate {\n  label: \"Payment Failure Rate\"\n  description: \"Failed attempts over all attempts, retries included.\"\n  type: number\n  sql: ${failed_attempts} / NULLIF(${payment_attempts}, 0) ;;\n  value_format_name: percent_2\n  tags: [\"kpi\"]\n}",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Customers.Active_Customers",
+      "tool": "Power BI",
+      "name": "Active Customers",
+      "label": "Active Customers",
+      "description": "Customers with a transaction in the last 30 days.",
+      "type": "calculate",
+      "expression": "CALCULATE (\n    DISTINCTCOUNT ( Customers[CustomerID] ),\n    Customers[LastTxnDate] >= TODAY () - 30\n)",
+      "resolved_sql": "",
+      "filters": [
+        "Customers[LastTxnDate] >= TODAY () - 30"
+      ],
+      "format": "#,0",
+      "container": "Finance \u203a Customers",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-cust.core.dim_customer",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "Customer base",
+      "file": "Finance.SemanticModel/definition/tables/Customers.tmdl",
+      "line": 5,
+      "code": "/// Customers with a transaction in the last 30 days.\nmeasure 'Active Customers' =\n        CALCULATE (\n            DISTINCTCOUNT ( Customers[CustomerID] ),\n            Customers[LastTxnDate] >= TODAY () - 30\n        )\n    formatString: #,0\n    displayFolder: Customer base\n    lineageTag: 0c2e-active-customers",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Payments.Payment_Failure_Rate",
+      "tool": "Power BI",
+      "name": "Payment Failure Rate",
+      "label": "Payment Failure Rate",
+      "description": "Failed first attempts over first attempts. Retries are excluded.",
+      "type": "ratio",
+      "expression": "DIVIDE (\n    CALCULATE ( COUNTROWS ( Payments ), Payments[Status] = \"FAILED\", Payments[IsRetry] = FALSE () ),\n    CALCULATE ( COUNTROWS ( Payments ), Payments[IsRetry] = FALSE () )\n)",
+      "resolved_sql": "",
+      "filters": [
+        "Payments[Status] = \"FAILED\"",
+        "Payments[IsRetry] = FALSE ()"
+      ],
+      "format": "0.00%",
+      "container": "Finance \u203a Payments",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-pay.core.fct_payment_attempts",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "file": "Finance.SemanticModel/definition/tables/Payments.tmdl",
+      "line": 5,
+      "code": "/// Failed first attempts over first attempts. Retries are excluded.\nmeasure 'Payment Failure Rate' =\n        DIVIDE (\n            CALCULATE ( COUNTROWS ( Payments ), Payments[Status] = \"FAILED\", Payments[IsRetry] = FALSE () ),\n            CALCULATE ( COUNTROWS ( Payments ), Payments[IsRetry] = FALSE () )\n        )\n    formatString: 0.00%\n    lineageTag: 0c2e-failure-rate",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Payments.Total_Payment_Value",
+      "tool": "Power BI",
+      "name": "Total Payment Value",
+      "label": "Total Payment Value",
+      "description": "Total value of settled payments.",
+      "type": "calculate",
+      "expression": "CALCULATE ( SUM ( Payments[AmountGBP] ), Payments[Status] = \"SETTLED\" )",
+      "resolved_sql": "",
+      "filters": [
+        "Payments[Status] = \"SETTLED\""
+      ],
+      "format": "\u00a3#,0",
+      "container": "Finance \u203a Payments",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-pay.core.fct_payment_attempts",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "file": "Finance.SemanticModel/definition/tables/Payments.tmdl",
+      "line": 14,
+      "code": "/// Total value of settled payments.\nmeasure 'Total Payment Value' = CALCULATE ( SUM ( Payments[AmountGBP] ), Payments[Status] = \"SETTLED\" )\n    formatString: \\\u00a3#,0\n    lineageTag: 0c2e-tpv",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Sales.Net_Revenue",
+      "tool": "Power BI",
+      "name": "Net Revenue",
+      "label": "Net Revenue",
+      "description": "Order value net of discounts, excluding refunded orders. Includes VAT.",
+      "type": "calculate",
+      "expression": "CALCULATE (\n    SUM ( Sales[NetAmountGBP] ),\n    Sales[IsRefund] = FALSE ()\n)",
+      "resolved_sql": "",
+      "filters": [
+        "Sales[IsRefund] = FALSE ()"
+      ],
+      "format": "\u00a3#,0",
+      "container": "Finance \u203a Sales",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "Revenue",
+      "file": "Finance.SemanticModel/definition/tables/Sales.tmdl",
+      "line": 5,
+      "code": "/// Order value net of discounts, excluding refunded orders. Includes VAT.\nmeasure 'Net Revenue' =\n        CALCULATE (\n            SUM ( Sales[NetAmountGBP] ),\n            Sales[IsRefund] = FALSE ()\n        )\n    formatString: \\\u00a3#,0\n    displayFolder: Revenue\n    lineageTag: 0c2e-net-revenue",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Sales.Order_Count",
+      "tool": "Power BI",
+      "name": "Order Count",
+      "label": "Order Count",
+      "description": "Distinct orders placed.",
+      "type": "count_distinct",
+      "expression": "DISTINCTCOUNT ( Sales[OrderID] )",
+      "resolved_sql": "",
+      "filters": [],
+      "format": "#,0",
+      "container": "Finance \u203a Sales",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "Volume",
+      "file": "Finance.SemanticModel/definition/tables/Sales.tmdl",
+      "line": 15,
+      "code": "/// Distinct orders placed.\nmeasure 'Order Count' = DISTINCTCOUNT ( Sales[OrderID] )\n    formatString: #,0\n    displayFolder: Volume\n    lineageTag: 0c2e-order-count",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Sales.Avg_Order_Value",
+      "tool": "Power BI",
+      "name": "Avg Order Value",
+      "label": "Avg Order Value",
+      "description": "Net revenue per order.",
+      "type": "ratio",
+      "expression": "DIVIDE ( [Net Revenue], [Order Count] )",
+      "resolved_sql": "",
+      "filters": [],
+      "format": "\u00a3#,0.00",
+      "container": "Finance \u203a Sales",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [
+        "Net Revenue",
+        "Order Count"
+      ],
+      "hidden": false,
+      "tags": [],
+      "folder": "Revenue",
+      "file": "Finance.SemanticModel/definition/tables/Sales.tmdl",
+      "line": 21,
+      "code": "/// Net revenue per order.\nmeasure 'Avg Order Value' = DIVIDE ( [Net Revenue], [Order Count] )\n    formatString: \\\u00a3#,0.00\n    displayFolder: Revenue\n    lineageTag: 0c2e-aov",
+      "commit": {}
+    },
+    {
+      "id": "powerbi.Finance.Treasury.Net_Interest_Margin",
+      "tool": "Power BI",
+      "name": "Net Interest Margin",
+      "label": "Net Interest Margin",
+      "description": "Monthly net interest income over average earning assets.",
+      "type": "ratio",
+      "expression": "DIVIDE ( SUM ( Treasury[NetInterestIncome] ), AVERAGE ( Treasury[AvgEarningAssets] ) )",
+      "resolved_sql": "",
+      "filters": [],
+      "format": "0.00%",
+      "container": "Finance \u203a Treasury",
+      "exposed_in": [
+        "Finance semantic model"
+      ],
+      "source_table": "prj-treasury.finance.nim_monthly",
+      "depends_on": [],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "file": "Finance.SemanticModel/definition/tables/Treasury.tmdl",
+      "line": 5,
+      "code": "/// Monthly net interest income over average earning assets.\nmeasure 'Net Interest Margin' = DIVIDE ( SUM ( Treasury[NetInterestIncome] ), AVERAGE ( Treasury[AvgEarningAssets] ) )\n    formatString: 0.00%\n    lineageTag: 0c2e-nim",
+      "commit": {}
+    },
+    {
+      "id": "dbt.net_revenue",
+      "tool": "dbt",
+      "name": "net_revenue",
+      "label": "Net revenue",
+      "description": "Recognised revenue for Finance reporting. Excludes VAT, cancelled and refunded orders.",
+      "type": "simple",
+      "expression": "SUM(case when status not in ('cancelled', 'refunded') then net_amount_gbp / (1 + vat_rate) end)",
+      "resolved_sql": "SUM(case when status not in ('cancelled', 'refunded') then net_amount_gbp / (1 + vat_rate) end)",
+      "filters": [],
+      "format": "",
+      "container": "orders",
+      "exposed_in": [
+        "dbt Semantic Layer"
+      ],
+      "source_table": "prj-sales.analytics.orders_daily",
+      "depends_on": [
+        "net_revenue_ex_vat"
+      ],
+      "hidden": false,
+      "tags": [
+        "certified"
+      ],
+      "folder": "",
+      "owner": "Finance reporting",
+      "time_grain": "order_date",
+      "file": "models/semantic/orders.yml",
+      "line": 23,
+      "code": "- name: net_revenue\n  label: Net revenue\n  description: Recognised revenue for Finance reporting. Excludes VAT, cancelled and refunded orders.\n  type: simple\n  type_params:\n    measure: net_revenue_ex_vat\n  meta:\n    owner: Finance reporting\n    tier: certified",
+      "commit": {}
+    },
+    {
+      "id": "dbt.total_payment_value",
+      "tool": "dbt",
+      "name": "total_payment_value",
+      "label": "Total payment value",
+      "description": "Total value of settled payments.",
+      "type": "simple",
+      "expression": "SUM(case when status = 'SETTLED' then amount_gbp end)",
+      "resolved_sql": "SUM(case when status = 'SETTLED' then amount_gbp end)",
+      "filters": [],
+      "format": "",
+      "container": "payments",
+      "exposed_in": [
+        "dbt Semantic Layer"
+      ],
+      "source_table": "prj-pay.core.fct_payment_attempts",
+      "depends_on": [
+        "settled_amount_gbp"
+      ],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "owner": "Payments",
+      "time_grain": "settled_date",
+      "file": "models/semantic/payments.yml",
+      "line": 21,
+      "code": "- name: total_payment_value\n  label: Total payment value\n  description: Total value of settled payments.\n  type: simple\n  type_params:\n    measure: settled_amount_gbp\n  meta:\n    owner: Payments",
+      "commit": {}
+    },
+    {
+      "id": "dbt.net_interest_margin",
+      "tool": "dbt",
+      "name": "net_interest_margin",
+      "label": "Net interest margin",
+      "description": "Monthly net interest income over average earning assets.",
+      "type": "ratio",
+      "expression": "SAFE_DIVIDE(SUM(net_interest_income), AVG(avg_earning_assets))",
+      "resolved_sql": "SAFE_DIVIDE(SUM(net_interest_income), AVG(avg_earning_assets))",
+      "filters": [],
+      "format": "",
+      "container": "treasury_monthly",
+      "exposed_in": [
+        "dbt Semantic Layer"
+      ],
+      "source_table": "prj-treasury.finance.nim_monthly",
+      "depends_on": [
+        "net_interest_income",
+        "avg_earning_assets"
+      ],
+      "hidden": false,
+      "tags": [
+        "certified"
+      ],
+      "folder": "",
+      "owner": "Treasury",
+      "time_grain": "month",
+      "file": "models/semantic/treasury.yml",
+      "line": 41,
+      "code": "- name: net_interest_margin\n  label: Net interest margin\n  description: Monthly net interest income over average earning assets.\n  type: ratio\n  type_params:\n    numerator: net_interest_income\n    denominator: avg_earning_assets\n  meta:\n    owner: Treasury\n    tier: certified",
+      "commit": {}
+    },
+    {
+      "id": "dbt.loan_book_balance",
+      "tool": "dbt",
+      "name": "loan_book_balance",
+      "label": "Loan book balance",
+      "description": "Outstanding principal across live loans at month end.",
+      "type": "simple",
+      "expression": "SUM(outstanding_principal_gbp)",
+      "resolved_sql": "SUM(outstanding_principal_gbp)",
+      "filters": [],
+      "format": "",
+      "container": "loans",
+      "exposed_in": [
+        "dbt Semantic Layer"
+      ],
+      "source_table": "prj-treasury.finance.fct_loans",
+      "depends_on": [
+        "outstanding_principal_gbp"
+      ],
+      "hidden": false,
+      "tags": [],
+      "folder": "",
+      "owner": "Treasury",
+      "time_grain": "snapshot_date",
+      "file": "models/semantic/treasury.yml",
+      "line": 51,
+      "code": "- name: loan_book_balance\n  label: Loan book balance\n  description: Outstanding principal across live loans at month end.\n  type: simple\n  type_params:\n    measure: outstanding_principal_gbp\n  meta:\n    owner: Treasury",
+      "commit": {}
+    }
+  ]
+}

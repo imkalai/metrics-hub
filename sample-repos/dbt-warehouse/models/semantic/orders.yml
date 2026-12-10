@@ -1,0 +1,31 @@
+semantic_models:
+  - name: orders
+    description: Order facts at order grain.
+    model: ref('fct_orders')
+    defaults:
+      agg_time_dimension: order_date
+    entities:
+      - name: order
+        type: primary
+        expr: order_id
+    dimensions:
+      - name: order_date
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: net_revenue_ex_vat
+        description: Net order value excluding VAT, cancelled and refunded orders.
+        agg: sum
+        expr: "case when status not in ('cancelled', 'refunded') then net_amount_gbp / (1 + vat_rate) end"
+
+metrics:
+  - name: net_revenue
+    label: Net revenue
+    description: Recognised revenue for Finance reporting. Excludes VAT, cancelled and refunded orders.
+    type: simple
+    type_params:
+      measure: net_revenue_ex_vat
+    meta:
+      owner: Finance reporting
+      tier: certified

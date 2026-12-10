@@ -1,0 +1,28 @@
+semantic_models:
+  - name: payments
+    model: ref('fct_payment_attempts')
+    defaults:
+      agg_time_dimension: settled_date
+    entities:
+      - name: attempt
+        type: primary
+        expr: attempt_id
+    dimensions:
+      - name: settled_date
+        type: time
+        type_params:
+          time_granularity: day
+    measures:
+      - name: settled_amount_gbp
+        agg: sum
+        expr: "case when status = 'SETTLED' then amount_gbp end"
+
+metrics:
+  - name: total_payment_value
+    label: Total payment value
+    description: Total value of settled payments.
+    type: simple
+    type_params:
+      measure: settled_amount_gbp
+    meta:
+      owner: Payments
