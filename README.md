@@ -5,6 +5,8 @@ This version makes the **business metric** the core record (for example, Net rev
 every **definition in code** that calculates it: LookML measures, Power BI DAX measures and dbt metrics.
 Tables and columns stay as supporting detail for lineage.
 
+See **HANDOVER.md** for the data model, contracts and the plan to port this into the existing app.
+
 ## Files
 - `metrics-hub-real-metrics.html`: the whole UI in one file. Open it in a browser.
 - `hub/index.html` + `hub/data.js`: the same UI with data in a separate file (swap in real data here).
